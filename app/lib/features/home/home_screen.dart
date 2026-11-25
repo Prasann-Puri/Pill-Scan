@@ -30,7 +30,7 @@ class HomeScreen extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               Text(
-                'Scan your medicine strips to check for problems.',
+                Strings.homeSubtitle,
                 style: AppTheme.bodyStyle.copyWith(
                   color: AppTheme.textSecondary,
                 ),

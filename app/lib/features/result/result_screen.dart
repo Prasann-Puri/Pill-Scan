@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../core/strings.dart';
 import '../../core/theme.dart';
 import '../../domain/check_result.dart';
+import '../../widgets/app_back_button.dart';
 import '../../widgets/big_button.dart';
 import '../../widgets/disclaimer_bar.dart';
 import '../../widgets/status_banner.dart';
@@ -35,11 +36,8 @@ class _ResultScreenState extends State<ResultScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text(Strings.resultTitle),
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          tooltip: Strings.back,
-          onPressed: () => Navigator.pop(context),
-        ),
+        leadingWidth: 116,
+        leading: const AppBackButton(),
       ),
       // DisclaimerBar is pinned — use a Column inside body
       body: Column(

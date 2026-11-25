@@ -15,6 +15,8 @@ class Strings {
 
   // ── Home ─────────────────────────────────────────────────────────────
   static const homeTitle = 'PillSafe';
+  static const homeSubtitle =
+      'Scan your medicine strips to check for problems.';
   static const homeScan = 'Scan medicine';
   static const homeMyMeds = 'My medicines';
 
@@ -23,19 +25,25 @@ class Strings {
   static const scanInstruction =
       'Hold the medicine strip steady inside the frame.';
   static const scanCaptureButton = 'Capture photo';
+  static const scanTorchOnLabel = 'Light On';
+  static const scanTorchOffLabel = 'Light Off';
   static const scanTorchOn = 'Turn flash on';
   static const scanTorchOff = 'Turn flash off';
   static const scanNoCamera = 'Camera not available on this device.';
+  static const scanCameraError =
+      'Could not open the camera. Please type the medicine name instead.';
   static const scanPermissionDenied =
       'Camera permission is required to scan medicine strips.';
-  static const scanComingSoon =
-      'Camera scanning will be available soon.\n'
-      'For now, please type the medicine name.';
+  static const scanCaptureSuccess =
+      'Photo captured. Medicine recognition will be added soon.';
+  static const scanCaptureFailed =
+      'Could not take the photo. Please try again.';
   static const scanTypeInstead = 'Type the name instead';
 
   // ── Find / Add medicine ───────────────────────────────────────────────
   static const findTitle = 'Find medicine';
   static const findHint = 'Type medicine name…';
+  static const findSearchButton = 'Search';
   static const findResultsHelp = 'Tap a result to review it before adding.';
   static const findNoResults =
       'No medicines found.\nPlease check the spelling and try again.';

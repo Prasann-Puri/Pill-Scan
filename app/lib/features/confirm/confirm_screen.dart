@@ -5,6 +5,7 @@ import '../../core/theme.dart';
 import '../../domain/medicine_search_result.dart';
 import '../../domain/my_medicine.dart';
 import '../../providers.dart';
+import '../../widgets/app_back_button.dart';
 import '../../widgets/big_button.dart';
 import '../my_medicines/my_medicines_screen.dart';
 
@@ -30,11 +31,8 @@ class ConfirmScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(
         title: const Text(Strings.confirmTitle),
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          tooltip: Strings.back,
-          onPressed: () => Navigator.pop(context),
-        ),
+        leadingWidth: 116,
+        leading: const AppBackButton(),
       ),
       body: SafeArea(
         child: Padding(

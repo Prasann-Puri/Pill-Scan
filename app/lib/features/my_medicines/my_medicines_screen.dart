@@ -4,9 +4,10 @@ import '../../core/constants.dart';
 import '../../core/strings.dart';
 import '../../core/theme.dart';
 import '../../providers.dart';
+import '../../widgets/app_back_button.dart';
 import '../../widgets/big_button.dart';
 import '../find_medicine/find_medicine_screen.dart';
-import '../scan/scan_placeholder_screen.dart';
+import '../scan/camera_scan_screen.dart';
 import '../result/result_screen.dart';
 
 /// Screen 5 — My Medicines.
@@ -23,11 +24,8 @@ class MyMedicinesScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(
         title: const Text(Strings.myMedsTitle),
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          tooltip: Strings.back,
-          onPressed: () => Navigator.pop(context),
-        ),
+        leadingWidth: 116,
+        leading: const AppBackButton(),
       ),
       body: SafeArea(
         child: Padding(
@@ -42,7 +40,7 @@ class MyMedicinesScreen extends ConsumerWidget {
                 onPressed: () => Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (_) => const ScanPlaceholderScreen(),
+                    builder: (_) => const CameraScanScreen(),
                   ),
                 ),
               ),
@@ -122,7 +120,8 @@ class MyMedicinesScreen extends ConsumerWidget {
                     const SizedBox(height: 4),
                     Text(
                       '${Strings.myMedsIngredientPrefix}$ingredient',
-                      style: AppTheme.smallStyle,
+                      style: AppTheme.bodyStyle
+                          .copyWith(color: AppTheme.textSecondary),
                     ),
                   ],
                 ),
@@ -141,8 +140,7 @@ class MyMedicinesScreen extends ConsumerWidget {
                     minimumSize: const Size(80, kMinTapTarget),
                     foregroundColor: AppTheme.redBorder,
                     side: const BorderSide(color: AppTheme.redBorder),
-                    textStyle: AppTheme.smallStyle
-                        .copyWith(fontWeight: FontWeight.w600),
+                    textStyle: AppTheme.buttonStyle,
                   ),
                 ),
               ),

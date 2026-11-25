@@ -1,7 +1,10 @@
 import 'package:camera/camera.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../../core/constants.dart';
 import '../../core/strings.dart';
 import '../../core/theme.dart';
+import '../../widgets/app_back_button.dart';
 import '../../widgets/big_button.dart';
 import '../find_medicine/find_medicine_screen.dart';
 import 'widgets/camera_overlay_painter.dart';
@@ -11,9 +14,9 @@ import 'widgets/camera_overlay_painter.dart';
 /// Features:
 /// - Real-time camera preview using the official `camera` plugin.
 /// - High-contrast viewfinder overlay specifically designed for medicine strips.
-/// - Flash/torch toggle with explicit accessibility tooltip and state icon.
-/// - Single-action capture button (large touch target >= 64dp).
-/// - Fallback option: "Type the name instead" (never locks the user out).
+/// - Labeled flash/torch toggle ("Light On" / "Light Off") with 64dp target.
+/// - Single-action capture button (large touch target >= 64dp, 22sp label).
+/// - Fallback option: "Type the name instead" (64dp, never locks the user out).
 /// - Handles camera initialization, permission denial, and lifecycle transitions.
 class CameraScanScreen extends StatefulWidget {
   const CameraScanScreen({super.key, this.cameraDescription});
@@ -28,6 +31,7 @@ class _CameraScanScreenState extends State<CameraScanScreen>
     with WidgetsBindingObserver {
   CameraController? _controller;
   bool _isInitialized = false;
+  bool _isInitializing = false;
   bool _isTorchOn = false;
   bool _isCapturing = false;
   String? _errorMessage;
@@ -42,26 +46,53 @@ class _CameraScanScreenState extends State<CameraScanScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _controller?.dispose();
+    final controller = _controller;
+    _controller = null;
+    _isInitialized = false;
+    controller?.dispose();
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    final controller = _controller;
-    if (controller == null || !controller.value.isInitialized) {
-      return;
-    }
-
     if (state == AppLifecycleState.inactive) {
+      final controller = _controller;
+      if (controller == null) return;
+      _controller = null;
+      if (mounted) {
+        setState(() {
+          _isInitialized = false;
+          _isTorchOn = false;
+        });
+      } else {
+        _isInitialized = false;
+        _isTorchOn = false;
+      }
       controller.dispose();
     } else if (state == AppLifecycleState.resumed) {
-      _initializeCamera();
+      if (_controller == null && !_isInitializing) {
+        _initializeCamera();
+      }
     }
   }
 
   Future<void> _initializeCamera() async {
+    if (_isInitializing) return;
+    _isInitializing = true;
+
     try {
+      final previous = _controller;
+      if (previous != null) {
+        _controller = null;
+        if (mounted) {
+          setState(() {
+            _isInitialized = false;
+            _isTorchOn = false;
+          });
+        }
+        await previous.dispose();
+      }
+
       CameraDescription? targetCamera = widget.cameraDescription;
       if (targetCamera == null) {
         final cameras = await availableCameras();
@@ -87,16 +118,21 @@ class _CameraScanScreenState extends State<CameraScanScreen>
         imageFormatGroup: ImageFormatGroup.jpeg,
       );
 
-      _controller = controller;
-
       await controller.initialize();
-      if (!mounted) return;
+      if (!mounted) {
+        await controller.dispose();
+        return;
+      }
 
+      _controller = controller;
       setState(() {
         _isInitialized = true;
         _errorMessage = null;
       });
     } on CameraException catch (e) {
+      if (kDebugMode) {
+        debugPrint('CameraException during init: ${e.code} ${e.description}');
+      }
       if (!mounted) return;
       setState(() {
         if (e.code == 'CameraAccessDenied' ||
@@ -104,14 +140,19 @@ class _CameraScanScreenState extends State<CameraScanScreen>
             e.code == 'CameraAccessRestricted') {
           _errorMessage = Strings.scanPermissionDenied;
         } else {
-          _errorMessage = 'Camera error: ${e.description ?? e.code}';
+          _errorMessage = Strings.scanCameraError;
         }
       });
     } catch (e) {
+      if (kDebugMode) {
+        debugPrint('Camera initialization error: $e');
+      }
       if (!mounted) return;
       setState(() {
         _errorMessage = Strings.scanNoCamera;
       });
+    } finally {
+      _isInitializing = false;
     }
   }
 
@@ -144,24 +185,33 @@ class _CameraScanScreenState extends State<CameraScanScreen>
 
     try {
       final xFile = await controller.takePicture();
+      if (kDebugMode) {
+        debugPrint('Captured image: ${xFile.name} (${await xFile.length()} B)');
+      }
       if (!mounted) return;
 
       // In Phase 4B, verify capture success.
       // Phase 4C / 4E will forward xFile to OcrService and CandidateMatcher.
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
+        const SnackBar(
           content: Text(
-            'Photo captured: ${xFile.name} (${(await xFile.length()) ~/ 1024} KB)',
-            style: const TextStyle(fontSize: 16),
+            Strings.scanCaptureSuccess,
+            style: TextStyle(fontSize: kBodyTextSp),
           ),
-          duration: const Duration(seconds: 2),
+          duration: Duration(seconds: 2),
         ),
       );
     } catch (e) {
+      if (kDebugMode) {
+        debugPrint('Capture error: $e');
+      }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to take photo: $e'),
+          const SnackBar(
+            content: Text(
+              Strings.scanCaptureFailed,
+              style: TextStyle(fontSize: kBodyTextSp),
+            ),
             backgroundColor: AppTheme.redBorder,
           ),
         );
@@ -189,24 +239,42 @@ class _CameraScanScreenState extends State<CameraScanScreen>
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
-        title: const Text(Strings.scanTitle),
+        title: const FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(Strings.scanTitle),
+        ),
         backgroundColor: Colors.black,
         foregroundColor: Colors.white,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, size: 28),
-          tooltip: Strings.back,
-          onPressed: () => Navigator.pop(context),
-        ),
+        leadingWidth: 116,
+        leading: const AppBackButton(color: Colors.white),
         actions: [
           if (_isInitialized)
-            IconButton(
-              icon: Icon(
-                _isTorchOn ? Icons.flash_on : Icons.flash_off,
-                size: 28,
-                color: _isTorchOn ? Colors.amber : Colors.white,
+            Semantics(
+              button: true,
+              label: _isTorchOn ? Strings.scanTorchOff : Strings.scanTorchOn,
+              child: TextButton.icon(
+                onPressed: _toggleTorch,
+                icon: Icon(
+                  _isTorchOn ? Icons.flash_on : Icons.flash_off,
+                  size: 26,
+                  color: _isTorchOn ? Colors.amber : Colors.white,
+                ),
+                label: Text(
+                  _isTorchOn
+                      ? Strings.scanTorchOnLabel
+                      : Strings.scanTorchOffLabel,
+                  style: TextStyle(
+                    fontSize: kBodyTextSp,
+                    fontWeight: FontWeight.w600,
+                    color: _isTorchOn ? Colors.amber : Colors.white,
+                  ),
+                ),
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(124, kMinTapTarget),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                ),
               ),
-              tooltip: _isTorchOn ? Strings.scanTorchOff : Strings.scanTorchOn,
-              onPressed: _toggleTorch,
             ),
         ],
       ),
@@ -262,7 +330,7 @@ class _CameraScanScreenState extends State<CameraScanScreen>
                 style: AppTheme.bodyStyle.copyWith(
                   color: Colors.white,
                   fontWeight: FontWeight.w600,
-                  fontSize: 18,
+                  fontSize: kBodyTextSp,
                 ),
                 textAlign: TextAlign.center,
               ),
@@ -303,10 +371,7 @@ class _CameraScanScreenState extends State<CameraScanScreen>
                         : const Icon(Icons.camera_alt, size: 28),
                     label: Text(
                       Strings.scanCaptureButton,
-                      style: const TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
-                      ),
+                      style: AppTheme.buttonStyle,
                     ),
                     onPressed: _isCapturing ? null : _capturePhoto,
                   ),
@@ -317,18 +382,15 @@ class _CameraScanScreenState extends State<CameraScanScreen>
                     style: OutlinedButton.styleFrom(
                       foregroundColor: Colors.white,
                       side: const BorderSide(color: Colors.white70, width: 2),
-                      minimumSize: const Size.fromHeight(56),
+                      minimumSize: const Size.fromHeight(kMinTapTarget),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(16),
                       ),
                     ),
-                    icon: const Icon(Icons.keyboard_outlined, size: 24),
+                    icon: const Icon(Icons.keyboard_outlined, size: 28),
                     label: Text(
                       Strings.scanTypeInstead,
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w600,
-                      ),
+                      style: AppTheme.buttonStyle,
                     ),
                     onPressed: _navigateToFindMedicine,
                   ),

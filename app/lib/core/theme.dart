@@ -67,6 +67,7 @@ class AppTheme {
           backgroundColor: surfaceWhite,
           foregroundColor: textPrimary,
           elevation: 1,
+          toolbarHeight: kMinTapTarget,
           titleTextStyle: TextStyle(
             fontSize: kHeadingTextSp,
             fontWeight: FontWeight.bold,

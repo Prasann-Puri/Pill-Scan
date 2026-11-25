@@ -102,3 +102,43 @@ The spec says the button "may show a dialog saying calling is not set up yet."
 In Phase 3 the button shows an `AlertDialog` with the text from `Strings.resultCallDialogBody`.
 Real calling (via `url_launcher` with `tel:` URI) will be wired up in Phase 5 or 6
 using the `caregiver_contact` / `doctor_contact` from local settings.
+
+---
+
+## ADR-007: Camera plugin — `camera: ^0.11.1` chosen (Phase 4B)
+
+**Date:** 2026-11-24
+**Status:** DECIDED
+
+**Decision:** Use the official Flutter `camera: ^0.11.1` plugin (`camera_android_camerax` on Android) for live preview, torch control, and single-frame capture.
+**Reason:** First-party maintenance, full compatibility with Flutter 3.50.1 / Dart 3.14.0, and direct `XFile` output for upcoming on-device ML Kit OCR.
+
+---
+
+## ADR-008: Android camera permissions and optional hardware feature (Phase 4B)
+
+**Date:** 2026-11-24
+**Status:** DECIDED
+
+**Decision:** Declare `android.permission.CAMERA` in `AndroidManifest.xml`, and mark `android.hardware.camera` and `android.hardware.camera.autofocus` with `android:required="false"`.
+**Reason:** Allows installation on tablets/emulators without physical camera hardware while still supporting camera scanning and graceful fallback to manual search (`FindMedicineScreen`).
+
+---
+
+## ADR-009: Disable Kotlin incremental compilation on Windows builds (Phase 4B)
+
+**Date:** 2026-11-24
+**Status:** DECIDED
+
+**Decision:** Set `kotlin.incremental=false` in `app/android/gradle.properties`.
+**Reason:** Workaround for a Windows file-locking failure in `:camera_android_camerax:compileDebugKotlin` (`Could not close incremental caches ... .tab` under `BuildToolsApiCompilationWork`). Keeps Gradle 9.5 / AGP 9.3.1 debug builds reliable.
+
+---
+
+## ADR-010: Replace `ScanPlaceholderScreen` with `CameraScanScreen` (Phase 4B.1)
+
+**Date:** 2026-11-25
+**Status:** DECIDED
+
+**Decision:** Route both `HomeScreen` ("Scan medicine") and `MyMedicinesScreen` ("Scan another") to `CameraScanScreen`, and remove the obsolete `ScanPlaceholderScreen`.
+**Reason:** Eliminates dead-end placeholder navigation while preserving manual search fallback ("Type the name instead") directly inside `CameraScanScreen`.

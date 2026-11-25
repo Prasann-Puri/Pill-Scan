@@ -16,13 +16,6 @@ void main() {
     matchScore: 1.0,
   );
 
-  Widget wrapConfirm(MedicineSearchResult medicine) => ProviderScope(
-        overrides: [
-          repositoryProvider.overrideWithValue(MockMedicineRepository()),
-        ],
-        child: MaterialApp(home: ConfirmScreen(medicine: medicine)),
-      );
-
   group('ConfirmScreen — medicine added only after "Yes, add it"', () {
     testWidgets('medicine NOT in list before tapping Yes', (tester) async {
       final container = ProviderContainer(

@@ -5,6 +5,7 @@ import '../../core/strings.dart';
 import '../../core/theme.dart';
 import '../../domain/medicine_search_result.dart';
 import '../../providers.dart';
+import '../../widgets/app_back_button.dart';
 import '../../widgets/big_button.dart';
 import '../confirm/confirm_screen.dart';
 
@@ -54,11 +55,8 @@ class _FindMedicineScreenState extends ConsumerState<FindMedicineScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text(Strings.findTitle),
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          tooltip: Strings.back,
-          onPressed: () => Navigator.pop(context),
-        ),
+        leadingWidth: 116,
+        leading: const AppBackButton(),
       ),
       body: SafeArea(
         child: Padding(
@@ -76,7 +74,7 @@ class _FindMedicineScreenState extends ConsumerState<FindMedicineScreen> {
                   hintText: Strings.findHint,
                   suffixIcon: IconButton(
                     icon: const Icon(Icons.search, size: 28),
-                    tooltip: 'Search',
+                    tooltip: Strings.findSearchButton,
                     onPressed: _search,
                   ),
                 ),
@@ -84,7 +82,7 @@ class _FindMedicineScreenState extends ConsumerState<FindMedicineScreen> {
               ),
               const SizedBox(height: 20),
               BigButton(
-                label: 'Search',
+                label: Strings.findSearchButton,
                 icon: Icons.search,
                 onPressed: _search,
               ),
@@ -126,7 +124,10 @@ class _FindMedicineScreenState extends ConsumerState<FindMedicineScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(Strings.findResultsHelp, style: AppTheme.smallStyle),
+        Text(
+          Strings.findResultsHelp,
+          style: AppTheme.bodyStyle.copyWith(color: AppTheme.textSecondary),
+        ),
         const SizedBox(height: 12),
         Expanded(
           child: ListView.separated(
@@ -184,7 +185,7 @@ class _MedicineTile extends StatelessWidget {
               const SizedBox(height: 4),
               Text(
                 '${Strings.myMedsIngredientPrefix}$ingredientText',
-                style: AppTheme.smallStyle,
+                style: AppTheme.bodyStyle.copyWith(color: AppTheme.textSecondary),
               ),
             ],
           ),
