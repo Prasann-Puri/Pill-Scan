@@ -1,21 +1,34 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'domain/my_medicine.dart';
+import 'data/api_repository.dart';
 import 'data/medicine_repository.dart';
 import 'data/mock_repository.dart';
+
+const String kApiBaseUrl = String.fromEnvironment(
+  'PILLSAFE_API_BASE_URL',
+  defaultValue: 'http://10.0.2.2:8000',
+);
+
+const bool kUseMockRepository = bool.fromEnvironment(
+  'USE_MOCK_REPO',
+  defaultValue: false,
+);
 
 // ── Repository provider ───────────────────────────────────────────────────────
 
 /// Provides the active [MedicineRepository].
 /// Override in tests: `overrides: [repositoryProvider.overrideWithValue(...)]`
-/// Override in Phase 5: swap MockMedicineRepository for ApiMedicineRepository.
+/// Pass `--dart-define=USE_MOCK_REPO=true` for offline mock mode.
 final repositoryProvider = Provider<MedicineRepository>(
-  (ref) => MockMedicineRepository(),
+  (ref) => kUseMockRepository
+      ? MockMedicineRepository()
+      : ApiMedicineRepository(baseUrl: kApiBaseUrl),
 );
 
 // ── Medicine list ─────────────────────────────────────────────────────────────
 
 /// Holds the list of medicines the user has confirmed.
-/// Stored in memory for Phase 3; SQLite persistence added in Phase 5.
+/// Stored in memory for now; SQLite persistence to be added in a later phase.
 class MedicineListNotifier extends StateNotifier<List<MyMedicine>> {
   MedicineListNotifier() : super([]);
 

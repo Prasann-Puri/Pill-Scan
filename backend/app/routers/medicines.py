@@ -14,7 +14,7 @@ from app.schemas.medicine import (
     MedicineDetailResponse,
     MedicineSearchResponse,
 )
-from app.services.interaction_checker import ConfirmationRequiredError
+from app.services.medicine_search import UpstreamSearchError
 
 router = APIRouter(prefix="/api/v1", tags=["Medicines & Interactions"])
 
@@ -23,11 +23,17 @@ router = APIRouter(prefix="/api/v1", tags=["Medicines & Interactions"])
 async def search_medicines(
     q: str = Query(..., min_length=1, max_length=500, description="Medicine name or raw OCR strip text."),
     is_ocr: bool = Query(default=False, description="Enable OCR packaging noise cleanup before searching."),
-    limit: int = Query(default=10, ge=1, le=25, description="Maximum candidate results to return."),
+    limit: int = Query(default=5, ge=1, le=25, description="Maximum candidate results to return."),
     container: ServiceContainer = Depends(get_container),
 ) -> MedicineSearchResponse:
-    """Search real medicine sources with OCR-compatible text normalization."""
-    result = await container.search_service.search(query=q, is_ocr=is_ocr, limit=limit)
+    """Search medicines and return Flutter-compatible integer catalog results."""
+    try:
+        result = await container.search_service.search(query=q, is_ocr=is_ocr, limit=limit)
+    except UpstreamSearchError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Medicine search sources are currently unavailable: {exc}",
+        ) from exc
     return MedicineSearchResponse(**result)
 
 
@@ -102,23 +108,6 @@ async def check_interactions(
     payload: CheckRequest,
     container: ServiceContainer = Depends(get_container),
 ) -> CheckResponse:
-    """Check confirmed medicines for duplicate active ingredients and verified interactions.
-
-    Returns grey 'Could not check' whenever a verified, licensed interaction source is unavailable.
-    Never claims a medicine or combination is safe.
-    """
-    medicines_dicts = (
-        [item.model_dump() for item in payload.medicines]
-        if payload.medicines is not None
-        else None
-    )
-    try:
-        result = await container.checker_service.check(
-            medicines=medicines_dicts,
-            use_saved_list=payload.use_saved_list,
-        )
-    except ConfirmationRequiredError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
-    except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+    """Check confirmed medicine_ids for duplicates and verified interactions."""
+    result = await container.checker_service.check(medicine_ids=payload.medicine_ids)
     return CheckResponse(**result)

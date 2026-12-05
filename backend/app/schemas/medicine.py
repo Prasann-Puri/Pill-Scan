@@ -1,8 +1,8 @@
-"""Pydantic models for medicine search, confirmation, details, and interaction checks."""
+"""Pydantic models aligned with the canonical PillSafe Flutter API contract (README §13)."""
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -28,47 +28,49 @@ class SourceStatus(BaseModel):
     message: str | None = None
 
 
+class HealthResponse(BaseModel):
+    """Service health, SQLite cache stats, and data-source availability."""
+
+    status: str
+    app_name: str
+    version: str
+    environment: str
+    cache: dict[str, Any]
+    sources: list[SourceStatus] = Field(default_factory=list)
+    disclaimer: str
+
+
+class SaltResponse(BaseModel):
+    """Active pharmaceutical ingredient matching Flutter Salt.fromJson."""
+
+    id: int
+    name: str
+    strength_text: str | None = None
+
+
+class MedicineSearchCandidate(BaseModel):
+    """Candidate medicine matching Flutter MedicineSearchResult.fromJson."""
+
+    medicine_id: int
+    brand_name: str
+    salts: list[SaltResponse] = Field(default_factory=list)
+    match_score: float = Field(..., ge=0.0, le=1.0)
+
+
+class MedicineSearchResponse(BaseModel):
+    """Response envelope for GET /api/v1/medicines/search."""
+
+    query: str
+    results: list[MedicineSearchCandidate] = Field(default_factory=list)
+
+
 class ActiveIngredient(BaseModel):
-    """Normalized active pharmaceutical ingredient."""
+    """Normalized active pharmaceutical ingredient for detail/legacy responses."""
 
     name: str
     rxcui: str | None = None
     strength: str | None = None
     source: str
-
-
-class MedicineSearchCandidate(BaseModel):
-    """Candidate medicine returned by search, awaiting user confirmation."""
-
-    id: str = Field(..., description="Canonical PillSafe medicine ID (e.g. rxcui:<id> or cdci:<code>).")
-    source: str
-    source_id: str
-    display_name: str
-    generic_name: str | None = None
-    brand_name: str | None = None
-    dosage_form: str | None = None
-    strength: str | None = None
-    active_ingredients: list[ActiveIngredient] = Field(default_factory=list)
-    rxcui: str | None = None
-    cdci_code: str | None = None
-    match_score: float = Field(..., ge=0.0, le=100.0)
-    matched_query: str
-    requires_confirmation: bool = True
-    source_attribution: SourceAttribution
-
-
-class MedicineSearchResponse(BaseModel):
-    """Response envelope for OCR-compatible medicine search."""
-
-    query: str
-    normalized_query: str
-    extracted_tokens: list[str] = Field(default_factory=list)
-    is_ocr: bool = False
-    total: int
-    results: list[MedicineSearchCandidate] = Field(default_factory=list)
-    source_statuses: list[SourceStatus] = Field(default_factory=list)
-    attributions: list[SourceAttribution] = Field(default_factory=list)
-    disclaimer: str
 
 
 class MedicineLabelInfo(BaseModel):
@@ -131,80 +133,47 @@ class ConfirmedMedicineEntry(BaseModel):
     user_dosage_note: str | None = None
 
 
-class CheckMedicineItem(BaseModel):
-    """A confirmed medicine submitted for interaction and duplicate-ingredient checking."""
-
-    medicine_id: str | None = None
-    display_name: str | None = None
-    rxcui: str | None = None
-    cdci_code: str | None = None
-    active_ingredients: list[str] = Field(default_factory=list)
-    confirmed: bool = Field(
-        default=False,
-        description="User confirmation is mandatory before checking.",
-    )
-    user_dosage_note: str | None = None
-
-
 class CheckRequest(BaseModel):
-    """Request body for POST /api/v1/check."""
+    """Request body for POST /api/v1/check matching Flutter MedicineRepository.check."""
 
-    medicines: list[CheckMedicineItem] | None = None
-    use_saved_list: bool = Field(
-        default=False,
-        description="If true and medicines is omitted, check the user's saved confirmed medicine list.",
-    )
+    medicine_ids: list[int] = Field(..., min_length=1)
 
 
-class DuplicateIngredientAlert(BaseModel):
-    """Alert raised when two or more confirmed medicines share an active ingredient."""
+class DuplicateFindingResponse(BaseModel):
+    """Duplicate active ingredient finding matching Flutter DuplicateFinding.fromJson."""
 
-    ingredient: str
-    normalized_ingredient: str
-    medicines_involved: list[str]
-    severity: str = "warning"
-    badge_color: str = "amber"
+    salt: str
+    medicine_ids: list[int]
+    severity: str
     message: str
-    source_attribution: SourceAttribution
 
 
-class InteractionPairResult(BaseModel):
-    """Pairwise interaction result. Defaults to grey 'Could not check' when unverified."""
+class InteractionFindingResponse(BaseModel):
+    """Pairwise interaction finding matching Flutter InteractionFinding.fromJson."""
 
-    medicine_a: str
-    medicine_b: str
-    ingredients_a: list[str] = Field(default_factory=list)
-    ingredients_b: list[str] = Field(default_factory=list)
-    status: str
-    status_code: str
-    badge_color: str
+    salt_a: str
+    salt_b: str
+    medicine_ids: list[int]
+    severity: Literal["minor", "moderate", "major"]
+    description: str
+    source: str
+    source_date: str | None = None
+
+
+class UncheckedMedicineResponse(BaseModel):
+    """Unchecked medicine entry matching Flutter UncheckedMedicine.fromJson."""
+
+    medicine_id: int
     reason: str
-    description: str | None = None
-    source_attribution: SourceAttribution | None = None
 
 
 class CheckResponse(BaseModel):
-    """Response for POST /api/v1/check. Never claims a combination is safe."""
+    """Response for POST /api/v1/check matching Flutter CheckResult.fromJson."""
 
-    overall_status: str
-    overall_status_code: str
-    badge_color: str
-    checked_medicines: list[ConfirmedMedicineEntry | dict[str, Any]]
-    duplicate_ingredients: list[DuplicateIngredientAlert] = Field(default_factory=list)
-    pair_results: list[InteractionPairResult] = Field(default_factory=list)
-    fda_label_interaction_notes: list[dict[str, Any]] = Field(default_factory=list)
-    sources_checked: list[SourceStatus] = Field(default_factory=list)
-    attributions: list[SourceAttribution] = Field(default_factory=list)
-    disclaimer: str
-
-
-class HealthResponse(BaseModel):
-    """Health and data-source status response for GET /health."""
-
-    status: str
-    app_name: str
-    version: str
-    environment: str
-    cache: dict[str, Any]
-    sources: list[SourceStatus]
+    overall: Literal["green", "yellow", "red", "grey"]
+    summary: str
+    duplicates: list[DuplicateFindingResponse] = Field(default_factory=list)
+    interactions: list[InteractionFindingResponse] = Field(default_factory=list)
+    unchecked: list[UncheckedMedicineResponse] = Field(default_factory=list)
+    data_version: str
     disclaimer: str

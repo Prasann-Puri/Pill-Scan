@@ -13,6 +13,7 @@ from app.clients.interactions import DrugBankInteractionClient
 from app.clients.openfda import OpenFDAClient
 from app.clients.rxnorm import RxNormClient
 from app.core.cache import SQLiteCache
+from app.core.catalog_repository import CatalogRepository
 from app.core.config import Settings
 from app.services.interaction_checker import InteractionCheckerService
 from app.services.medicine_detail import MedicineDetailService
@@ -25,6 +26,7 @@ class ServiceContainer:
 
     settings: Settings
     cache: SQLiteCache
+    catalog: CatalogRepository
     rxnorm: RxNormClient
     openfda: OpenFDAClient
     cdci: NRCeSCDCIClient
@@ -42,6 +44,7 @@ def build_container(
 ) -> ServiceContainer:
     """Construct all clients and services from runtime settings."""
     cache = SQLiteCache(settings.resolved_cache_db_path)
+    catalog = CatalogRepository(settings.resolved_cache_db_path)
     rxnorm = RxNormClient(
         base_url=settings.rxnorm_base_url,
         cache=cache,
@@ -79,6 +82,7 @@ def build_container(
         cdci=cdci,
         abdm=abdm,
         cache=cache,
+        catalog=catalog,
     )
     detail_service = MedicineDetailService(
         rxnorm=rxnorm,
@@ -91,10 +95,12 @@ def build_container(
         cdci=cdci,
         interaction_provider=drugbank,
         cache=cache,
+        catalog=catalog,
     )
     return ServiceContainer(
         settings=settings,
         cache=cache,
+        catalog=catalog,
         rxnorm=rxnorm,
         openfda=openfda,
         cdci=cdci,

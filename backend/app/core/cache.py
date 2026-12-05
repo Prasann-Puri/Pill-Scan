@@ -4,29 +4,34 @@ from __future__ import annotations
 
 import json
 import sqlite3
-import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from app.core.sqlite_db import ConnectionFactory, SqliteDatabase
+
 
 class SQLiteCache:
     """Thread-safe SQLite storage for API response caching and confirmed medicines."""
 
-    def __init__(self, db_path: Path) -> None:
+    def __init__(
+        self,
+        db_path: Path,
+        *,
+        connection_factory: ConnectionFactory | None = None,
+    ) -> None:
         self.db_path = db_path
-        self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        self._lock = threading.Lock()
+        self._db = SqliteDatabase(
+            db_path,
+            foreign_keys=False,
+            connection_factory=connection_factory,
+        )
+        self.lock = self._db.lock
         self._init_db()
 
-    def _connect(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
-        conn.row_factory = sqlite3.Row
-        return conn
-
     def _init_db(self) -> None:
-        with self._lock, self._connect() as conn:
+        with self._db.connection() as conn:
             conn.execute("PRAGMA journal_mode=WAL;")
             conn.execute(
                 """
@@ -61,12 +66,11 @@ class SQLiteCache:
                 );
                 """
             )
-            conn.commit()
 
     def get_cached(self, cache_key: str) -> dict[str, Any] | None:
         """Return non-expired cached entry or None."""
         now = time.time()
-        with self._lock, self._connect() as conn:
+        with self._db.connection() as conn:
             row = conn.execute(
                 """
                 SELECT payload_json, dataset_version, dataset_date, fetched_at
@@ -98,7 +102,7 @@ class SQLiteCache:
         now = time.time()
         expires_at = now + max(1, ttl_seconds)
         serialized = json.dumps(payload)
-        with self._lock, self._connect() as conn:
+        with self._db.connection() as conn:
             conn.execute(
                 """
                 INSERT INTO api_cache (
@@ -115,20 +119,18 @@ class SQLiteCache:
                 """,
                 (cache_key, source, serialized, dataset_version, dataset_date, now, expires_at),
             )
-            conn.commit()
 
     def clear_expired(self) -> int:
         """Delete expired cache entries and return the number deleted."""
         now = time.time()
-        with self._lock, self._connect() as conn:
+        with self._db.connection() as conn:
             cursor = conn.execute("DELETE FROM api_cache WHERE expires_at <= ?", (now,))
-            conn.commit()
             return cursor.rowcount
 
     def add_confirmed_medicine(self, record: dict[str, Any]) -> dict[str, Any]:
         """Persist a user-confirmed medicine into the user's medicine list."""
         confirmed_at = record.get("confirmed_at") or datetime.now(timezone.utc).isoformat()
-        with self._lock, self._connect() as conn:
+        with self._db.connection() as conn:
             conn.execute(
                 """
                 INSERT INTO confirmed_medicines (
@@ -167,12 +169,11 @@ class SQLiteCache:
                     record.get("user_dosage_note"),
                 ),
             )
-            conn.commit()
         return {**record, "confirmed_at": confirmed_at}
 
     def list_confirmed_medicines(self) -> list[dict[str, Any]]:
         """Return all medicines confirmed by the user."""
-        with self._lock, self._connect() as conn:
+        with self._db.connection() as conn:
             rows = conn.execute(
                 "SELECT * FROM confirmed_medicines ORDER BY confirmed_at DESC"
             ).fetchall()
@@ -180,7 +181,7 @@ class SQLiteCache:
 
     def get_confirmed_medicine(self, entry_id: str) -> dict[str, Any] | None:
         """Fetch a single confirmed medicine by ID."""
-        with self._lock, self._connect() as conn:
+        with self._db.connection() as conn:
             row = conn.execute(
                 "SELECT * FROM confirmed_medicines WHERE id = ?",
                 (entry_id,),
@@ -189,18 +190,17 @@ class SQLiteCache:
 
     def remove_confirmed_medicine(self, entry_id: str) -> bool:
         """Delete a confirmed medicine from the user's list."""
-        with self._lock, self._connect() as conn:
+        with self._db.connection() as conn:
             cursor = conn.execute(
                 "DELETE FROM confirmed_medicines WHERE id = ?",
                 (entry_id,),
             )
-            conn.commit()
             return cursor.rowcount > 0
 
     def stats(self) -> dict[str, Any]:
         """Return cache and medicine list counts."""
         now = time.time()
-        with self._lock, self._connect() as conn:
+        with self._db.connection() as conn:
             total_cache = conn.execute("SELECT COUNT(*) FROM api_cache").fetchone()[0]
             active_cache = conn.execute(
                 "SELECT COUNT(*) FROM api_cache WHERE expires_at > ?",

@@ -198,7 +198,7 @@ def test_health_reports_sources_and_cache(tmp_path: Path) -> None:
     assert source_names["ABDM Drug Registry"]["available"] is False
 
 
-def test_search_requires_confirmation_and_caches_results(tmp_path: Path) -> None:
+def test_search_returns_flutter_contract_and_caches_results(tmp_path: Path) -> None:
     counts: dict[str, int] = {}
     app = create_app(_make_settings(tmp_path), transport=_mock_transport(counts))
     client = TestClient(app)
@@ -206,28 +206,28 @@ def test_search_requires_confirmation_and_caches_results(tmp_path: Path) -> None
     resp1 = client.get("/api/v1/medicines/search", params={"q": "TestSubstanceA 500mg Tablets IP", "is_ocr": True})
     assert resp1.status_code == 200
     body = resp1.json()
-    assert body["total"] >= 1
+    assert body["query"] == "TestSubstanceA 500mg Tablets IP"
+    assert len(body["results"]) >= 1
     first = body["results"][0]
-    assert first["id"] == "rxcui:900001"
-    assert first["requires_confirmation"] is True
-    assert first["source_attribution"]["dataset_version"] == "2026-11-01"
-    assert first["active_ingredients"][0]["name"] == "TestSubstanceA"
+    assert isinstance(first["medicine_id"], int)
+    assert first["brand_name"]
+    assert 0.0 <= first["match_score"] <= 1.0
+    assert isinstance(first["salts"][0]["id"], int)
+    assert first["salts"][0]["name"] == "testsubstancea"
 
     calls_after_first = sum(counts.values())
     resp2 = client.get("/api/v1/medicines/search", params={"q": "TestSubstanceA 500mg Tablets IP", "is_ocr": True})
     assert resp2.status_code == 200
+    assert resp2.json()["results"][0]["medicine_id"] == first["medicine_id"]
     assert sum(counts.values()) == calls_after_first
 
 
-def test_search_handles_rxnorm_rate_limit_gracefully(tmp_path: Path) -> None:
+def test_search_returns_503_when_all_sources_fail(tmp_path: Path) -> None:
     app = create_app(_make_settings(tmp_path), transport=_mock_transport(rxnorm_429=True))
     client = TestClient(app)
 
     resp = client.get("/api/v1/medicines/search", params={"q": "TestSubstanceA"})
-    assert resp.status_code == 200
-    statuses = {s["source_name"]: s for s in resp.json()["source_statuses"]}
-    assert statuses["NLM RxNorm (RxNav REST API)"]["available"] is False
-    assert "429" in str(statuses["NLM RxNorm (RxNav REST API)"]["message"])
+    assert resp.status_code == 503
 
 
 def test_cdci_local_tsv_loading_and_search(tmp_path: Path) -> None:
@@ -249,10 +249,11 @@ def test_cdci_local_tsv_loading_and_search(tmp_path: Path) -> None:
     resp = client.get("/api/v1/medicines/search", params={"q": "SampleIndianBrand", "is_ocr": True})
     assert resp.status_code == 200
     results = resp.json()["results"]
-    assert any(item["id"] == "cdci:CDCI-001" for item in results)
-    cdci_item = next(item for item in results if item["id"] == "cdci:CDCI-001")
-    assert cdci_item["source_attribution"]["dataset_version"] == "CDCI-2026.01"
-    assert cdci_item["source_attribution"]["dataset_date"] == "2026-01-15"
+    assert any(item["brand_name"] == "SampleIndianBrand 500" for item in results)
+    cdci_item = next(item for item in results if item["brand_name"] == "SampleIndianBrand 500")
+    assert isinstance(cdci_item["medicine_id"], int)
+    assert cdci_item["salts"][0]["name"] == "testsubstancea"
+    assert cdci_item["salts"][0]["strength_text"] == "500 mg"
 
 
 def test_medicine_detail_and_not_found(tmp_path: Path) -> None:
@@ -296,54 +297,95 @@ def test_confirmation_workflow_and_list_management(tmp_path: Path) -> None:
     assert client.get("/api/v1/medicine-list").json()["total"] == 0
 
 
-def test_check_requires_confirmation_returns_grey_and_detects_duplicates(tmp_path: Path) -> None:
+def test_check_four_states_duplicates_and_unchecked(tmp_path: Path) -> None:
     app = create_app(_make_settings(tmp_path), transport=_mock_transport())
+    catalog = app.state.container.catalog
     client = TestClient(app)
 
-    # Unconfirmed items must be rejected
-    unconfirmed_resp = client.post(
-        "/api/v1/check",
-        json={
-            "medicines": [
-                {"medicine_id": "rxcui:900001", "confirmed": False},
-                {"medicine_id": "rxcui:900003", "confirmed": True},
-            ]
-        },
+    med_a1 = catalog.upsert_medicine(
+        brand_name="BrandA 500",
+        source="test",
+        salts=[{"normalized_name": "substancea", "strength_text": "500 mg"}],
     )
-    assert unconfirmed_resp.status_code == 400
+    med_a2 = catalog.upsert_medicine(
+        brand_name="BrandA 650",
+        source="test",
+        salts=[{"normalized_name": "substancea", "strength_text": "650 mg"}],
+    )
+    med_b = catalog.upsert_medicine(
+        brand_name="BrandB 10",
+        source="test",
+        salts=[{"normalized_name": "substanceb", "strength_text": "10 mg"}],
+    )
+    med_no_salt = catalog.upsert_medicine(brand_name="UnknownStrip", source="test")
 
-    # Two distinct active ingredients without licensed DDI provider -> grey "Could not check"
+    # 1. Without DDI dataset: distinct salts -> grey (never green)
     grey_resp = client.post(
         "/api/v1/check",
-        json={
-            "medicines": [
-                {"medicine_id": "rxcui:900001", "confirmed": True},
-                {"medicine_id": "rxcui:900003", "confirmed": True},
-            ]
-        },
+        json={"medicine_ids": [med_a1["medicine_id"], med_b["medicine_id"]]},
     )
     assert grey_resp.status_code == 200
-    grey_body = grey_resp.json()
-    assert grey_body["overall_status"] == "Could not check"
-    assert grey_body["overall_status_code"] == "could_not_check"
-    assert grey_body["badge_color"] == "grey"
-    assert grey_body["pair_results"][0]["status"] == "Could not check"
-    assert grey_body["pair_results"][0]["badge_color"] == "grey"
-    assert "safe" not in grey_body["overall_status"].lower()
+    grey = grey_resp.json()
+    assert grey["overall"] == "grey"
+    assert len(grey["unchecked"]) == 2
+    assert "safe" not in grey["summary"].lower()
 
-    # Two medicines sharing the same active ingredient -> duplicate ingredient alert + grey interaction
+    # 2. Duplicate active ingredient -> yellow
     dup_resp = client.post(
         "/api/v1/check",
-        json={
-            "medicines": [
-                {"medicine_id": "rxcui:900001", "confirmed": True},
-                {"medicine_id": "rxcui:900002", "confirmed": True},
-            ]
-        },
+        json={"medicine_ids": [med_a1["medicine_id"], med_a2["medicine_id"]]},
     )
     assert dup_resp.status_code == 200
-    dup_body = dup_resp.json()
-    assert len(dup_body["duplicate_ingredients"]) == 1
-    assert dup_body["duplicate_ingredients"][0]["normalized_ingredient"] == "testsubstancea"
-    assert dup_body["pair_results"][0]["status"] == "Could not check"
-    assert dup_body["pair_results"][0]["badge_color"] == "grey"
+    dup = dup_resp.json()
+    assert dup["overall"] == "yellow"
+    assert len(dup["duplicates"]) == 1
+    assert dup["duplicates"][0]["salt"] == "substancea"
+    assert dup["duplicates"][0]["medicine_ids"] == [med_a1["medicine_id"], med_a2["medicine_id"]]
+
+    # 3. Unknown ID + saltless medicine -> unchecked + grey
+    unknown_resp = client.post(
+        "/api/v1/check",
+        json={"medicine_ids": [med_no_salt["medicine_id"], 999999]},
+    )
+    assert unknown_resp.status_code == 200
+    unknown = unknown_resp.json()
+    assert unknown["overall"] == "grey"
+    assert {u["medicine_id"] for u in unknown["unchecked"]} == {med_no_salt["medicine_id"], 999999}
+
+    # 4. Seed DDI dataset metadata + clean pair -> green; major interaction -> red
+    catalog.upsert_dataset_version(
+        dataset_id="ddinter",
+        version="2026.11",
+        source="Test DDI",
+        retrieval_date="2026-11-01",
+        metadata={"kind": "ddi"},
+    )
+    green_resp = client.post(
+        "/api/v1/check",
+        json={"medicine_ids": [med_a1["medicine_id"], med_b["medicine_id"]]},
+    )
+    assert green_resp.status_code == 200
+    green = green_resp.json()
+    assert green["overall"] == "green"
+    assert green["data_version"] == "2026-11-01"
+    assert "safe" not in green["summary"].lower()
+
+    s_a = med_a1["salts"][0]["salt_id"]
+    s_b = med_b["salts"][0]["salt_id"]
+    catalog.upsert_interaction(
+        salt_id_1=s_a,
+        salt_id_2=s_b,
+        severity="major",
+        description="Synthetic major test interaction",
+        source="Test DDI",
+        source_date="2026-11-01",
+    )
+    red_resp = client.post(
+        "/api/v1/check",
+        json={"medicine_ids": [med_a1["medicine_id"], med_b["medicine_id"]]},
+    )
+    assert red_resp.status_code == 200
+    red = red_resp.json()
+    assert red["overall"] == "red"
+    assert len(red["interactions"]) == 1
+    assert red["interactions"][0]["severity"] == "major"

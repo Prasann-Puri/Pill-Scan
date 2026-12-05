@@ -1,19 +1,24 @@
-"""OCR-compatible medicine search and user confirmation workflow."""
+"""OCR-compatible medicine search backed by CatalogRepository integer IDs."""
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from typing import Any
 
 from app.clients.abdm import ABDMDrugRegistryClient, ABDMDrugRegistryError
 from app.clients.cdci import CDCIRecord, NRCeSCDCIClient
 from app.clients.rxnorm import RxNormClient, RxNormClientError
 from app.core.cache import SQLiteCache
-from app.core.safety import MEDICAL_DISCLAIMER
+from app.core.catalog_repository import CatalogRepository
 from app.services.ocr_normalizer import normalize_ocr_text
 
 
+class UpstreamSearchError(RuntimeError):
+    """Raised when all enabled medicine search sources fail."""
+
+
 class MedicineSearchService:
-    """Searches real Indian and global medicine sources and enforces confirmation before adding."""
+    """Searches local catalog, CDCI, ABDM, and RxNorm and returns integer catalog IDs."""
 
     def __init__(
         self,
@@ -22,265 +27,205 @@ class MedicineSearchService:
         cdci: NRCeSCDCIClient,
         abdm: ABDMDrugRegistryClient,
         cache: SQLiteCache,
+        catalog: CatalogRepository,
     ) -> None:
         self.rxnorm = rxnorm
         self.cdci = cdci
         self.abdm = abdm
         self.cache = cache
+        self.catalog = catalog
 
     async def search(
         self,
         *,
         query: str,
         is_ocr: bool = False,
-        limit: int = 10,
+        limit: int = 5,
     ) -> dict[str, Any]:
-        """Search across available real medicine sources using raw or OCR-normalized text."""
+        """Search medicine sources and return canonical Flutter-compatible results."""
         use_ocr = is_ocr or ("\n" in query)
         ocr_info = normalize_ocr_text(query, is_ocr=use_ocr)
         normalized_query = str(ocr_info["normalized_query"])
-        search_terms: list[str] = list(ocr_info["search_terms"]) or ([query.strip()] if query.strip() else [])
+        search_terms: list[str] = list(ocr_info["search_terms"]) or (
+            [query.strip()] if query.strip() else []
+        )
 
-        candidates: list[dict[str, Any]] = []
-        seen_ids: set[str] = set()
-        source_statuses: list[dict[str, Any]] = []
-        attributions: list[dict[str, Any]] = []
-        seen_attr_names: set[str] = set()
+        if not search_terms:
+            return {"query": query, "results": []}
 
-        def _add_attribution(attr: dict[str, Any]) -> None:
-            name = str(attr.get("source_name") or "")
-            if name and name not in seen_attr_names:
-                seen_attr_names.add(name)
-                attributions.append(attr)
+        by_medicine_id: dict[int, dict[str, Any]] = {}
+        local_source_available = self.cdci.is_available
+        upstream_failed = False
 
-        # 1. Local NRCeS CDCI Indian medicine lookup (if official TSVs are present)
-        cdci_status = self.cdci.status()
-        source_statuses.append(cdci_status)
+        def _record_candidate(med: dict[str, Any], raw_score: float) -> None:
+            mid = int(med["medicine_id"])
+            scaled_score = round(min(100.0, max(0.0, raw_score)) / 100.0, 4)
+            salts = [
+                {
+                    "id": int(s["salt_id"]),
+                    "name": str(s["normalized_name"]),
+                    "strength_text": s.get("strength_text"),
+                }
+                for s in med.get("salts", [])
+            ]
+            existing = by_medicine_id.get(mid)
+            if existing is None or scaled_score > existing["match_score"]:
+                by_medicine_id[mid] = {
+                    "medicine_id": mid,
+                    "brand_name": str(med["brand_name"]),
+                    "salts": salts,
+                    "match_score": scaled_score,
+                }
+
+        # 0. Local SQLite catalog lookup (already-seeded medicines)
+        for term in search_terms[:4]:
+            for med, score in self.catalog.search_medicines_by_name(term, limit=limit):
+                local_source_available = True
+                _record_candidate(med, score)
+
+        # 1. Local NRCeS CDCI Indian medicine lookup
         if self.cdci.is_available:
-            _add_attribution(self.cdci.attribution())
             for term in search_terms[:4]:
                 for record, score in self.cdci.search(term, limit=limit):
-                    cid = f"cdci:{record.code}"
-                    if cid in seen_ids:
-                        continue
-                    seen_ids.add(cid)
-                    candidates.append(self._cdci_to_candidate(record, score=score, matched_query=term))
+                    med = self._persist_cdci_record(record)
+                    _record_candidate(med, score)
 
-        # 2. ABDM Drug Registry lookup (if credentials are configured)
-        abdm_status = self.abdm.status()
+        # 2. ABDM Drug Registry lookup (if configured)
         if self.abdm.is_configured:
             try:
-                abdm_items = await self.abdm.search_drugs(normalized_query or query, limit=limit)
-                source_statuses.append(abdm_status)
-                if abdm_items:
-                    _add_attribution(self.abdm.attribution())
+                abdm_items = await self.abdm.search_drugs(
+                    normalized_query or query,
+                    limit=limit,
+                )
                 for item in abdm_items:
-                    code = str(item.get("id") or item.get("code") or item.get("drugCode") or "")
-                    name = str(item.get("name") or item.get("brandName") or item.get("genericName") or "")
+                    code = str(
+                        item.get("id") or item.get("code") or item.get("drugCode") or ""
+                    )
+                    name = str(
+                        item.get("name")
+                        or item.get("brandName")
+                        or item.get("genericName")
+                        or ""
+                    )
                     if not code or not name:
                         continue
-                    cid = f"abdm:{code}"
-                    if cid in seen_ids:
-                        continue
-                    seen_ids.add(cid)
                     substances = item.get("substances") or item.get("ingredients") or []
                     if isinstance(substances, str):
                         substances = [s.strip() for s in substances.split("+") if s.strip()]
-                    candidates.append(
-                        {
-                            "id": cid,
-                            "source": self.abdm.SOURCE_NAME,
-                            "source_id": code,
-                            "display_name": name,
-                            "generic_name": item.get("genericName"),
-                            "brand_name": item.get("brandName"),
-                            "dosage_form": item.get("dosageForm"),
-                            "strength": item.get("strength"),
-                            "active_ingredients": [
-                                {"name": str(s), "rxcui": None, "strength": None, "source": self.abdm.SOURCE_NAME}
-                                for s in substances
-                            ],
-                            "rxcui": None,
-                            "cdci_code": None,
-                            "match_score": 85.0,
-                            "matched_query": normalized_query or query,
-                            "requires_confirmation": True,
-                            "source_attribution": self.abdm.attribution(),
-                        }
+                    med = self.catalog.upsert_medicine(
+                        brand_name=name,
+                        generic_name=item.get("genericName"),
+                        dosage_form=item.get("dosageForm"),
+                        external_source="abdm",
+                        external_id=code,
+                        source=self.abdm.SOURCE_NAME,
+                        salts=[
+                            {
+                                "normalized_name": str(s),
+                                "display_name": str(s),
+                                "strength_text": item.get("strength"),
+                            }
+                            for s in substances
+                            if str(s).strip()
+                        ],
                     )
-            except ABDMDrugRegistryError as exc:
-                abdm_status["available"] = False
-                abdm_status["message"] = str(exc)
-                source_statuses.append(abdm_status)
-        else:
-            source_statuses.append(abdm_status)
+                    _record_candidate(med, 85.0)
+            except ABDMDrugRegistryError:
+                upstream_failed = True
 
-        # 3. NLM RxNorm live REST API (free, public)
-        rx_version: str | None = None
-        rx_available = True
-        rx_error_msg: str | None = None
+        # 3. NLM RxNorm live REST API
         try:
-            ver_info = await self.rxnorm.get_version()
-            rx_version = ver_info.get("version")
-            rx_attr = self.rxnorm.attribution(dataset_version=rx_version)
-            _add_attribution(rx_attr)
-
             for term in search_terms[:4]:
-                # Exact/product drug lookup
                 drugs = await self.rxnorm.get_drugs(term)
                 for drug in drugs[:limit]:
                     rxcui = str(drug.get("rxcui") or "")
                     name = str(drug.get("name") or "").strip()
                     if not rxcui or not name:
                         continue
-                    cid = f"rxcui:{rxcui}"
-                    if cid in seen_ids:
-                        continue
-                    seen_ids.add(cid)
-                    candidates.append(
-                        await self._build_rxnorm_candidate(
-                            rxcui=rxcui,
-                            display_name=name,
-                            score=90.0,
-                            matched_query=term,
-                            attribution=rx_attr,
-                        )
-                    )
+                    med = await self._persist_rxnorm_candidate(rxcui=rxcui, display_name=name)
+                    _record_candidate(med, 90.0)
 
-                # Approximate/fuzzy lookup (especially useful for noisy OCR text)
                 approx = await self.rxnorm.approximate_term(term, max_entries=min(limit, 8))
                 for cand in approx:
                     rxcui = str(cand.get("rxcui") or "")
                     if not rxcui:
                         continue
-                    cid = f"rxcui:{rxcui}"
-                    if cid in seen_ids:
-                        continue
                     props = await self.rxnorm.get_rxcui_properties(rxcui)
                     display_name = (props or {}).get("name") or cand.get("name")
                     if not display_name:
                         continue
-                    seen_ids.add(cid)
-                    raw_score = float(cand.get("score") or 50.0)
-                    normalized_score = min(100.0, max(1.0, raw_score))
-                    candidates.append(
-                        await self._build_rxnorm_candidate(
-                            rxcui=rxcui,
-                            display_name=str(display_name),
-                            score=round(normalized_score, 2),
-                            matched_query=term,
-                            attribution=rx_attr,
-                        )
+                    med = await self._persist_rxnorm_candidate(
+                        rxcui=rxcui,
+                        display_name=str(display_name),
                     )
-                    if len(candidates) >= limit * 2:
+                    raw_score = float(cand.get("score") or 50.0)
+                    _record_candidate(med, raw_score)
+                    if len(by_medicine_id) >= limit * 2:
                         break
         except RxNormClientError as exc:
-            rx_available = False
-            rx_error_msg = str(exc)
+            upstream_failed = True
+            if not local_source_available and not by_medicine_id:
+                raise UpstreamSearchError(str(exc)) from exc
 
-        source_statuses.append(
-            {
-                "source_name": self.rxnorm.SOURCE_NAME,
-                "configured": True,
-                "available": rx_available,
-                "dataset_version": rx_version,
-                "dataset_date": None,
-                "message": rx_error_msg or "RxNorm REST API reachable.",
-            }
-        )
+        if upstream_failed and not local_source_available and not by_medicine_id:
+            raise UpstreamSearchError("All configured medicine search sources failed.")
 
-        candidates.sort(key=lambda c: c["match_score"], reverse=True)
-        trimmed = candidates[:limit]
+        results = sorted(
+            by_medicine_id.values(),
+            key=lambda c: (-c["match_score"], c["brand_name"].lower()),
+        )[:limit]
 
         return {
             "query": query,
-            "normalized_query": normalized_query,
-            "extracted_tokens": list(ocr_info["extracted_tokens"]),
-            "is_ocr": use_ocr,
-            "total": len(trimmed),
-            "results": trimmed,
-            "source_statuses": source_statuses,
-            "attributions": attributions,
-            "disclaimer": MEDICAL_DISCLAIMER,
+            "results": results,
         }
 
-    def _cdci_to_candidate(
-        self,
-        record: CDCIRecord,
-        *,
-        score: float,
-        matched_query: str,
-    ) -> dict[str, Any]:
-        attr = self.cdci.attribution()
-        return {
-            "id": f"cdci:{record.code}",
-            "source": self.cdci.SOURCE_NAME,
-            "source_id": record.code,
-            "display_name": record.display_name,
-            "generic_name": record.generic_name,
-            "brand_name": record.brand_name,
-            "dosage_form": record.dosage_form,
-            "strength": record.strength,
-            "active_ingredients": [
+    def _persist_cdci_record(self, record: CDCIRecord) -> dict[str, Any]:
+        return self.catalog.upsert_medicine(
+            brand_name=record.brand_name or record.display_name,
+            generic_name=record.generic_name,
+            dosage_form=record.dosage_form,
+            external_source="cdci",
+            external_id=record.code,
+            source=self.cdci.SOURCE_NAME,
+            salts=[
                 {
-                    "name": sub,
-                    "rxcui": None,
-                    "strength": record.strength,
-                    "source": self.cdci.SOURCE_NAME,
+                    "normalized_name": sub,
+                    "display_name": sub,
+                    "strength_text": record.strength,
                 }
                 for sub in record.substances
+                if sub.strip()
             ],
-            "rxcui": None,
-            "cdci_code": record.code,
-            "match_score": score,
-            "matched_query": matched_query,
-            "requires_confirmation": True,
-            "source_attribution": attr,
-        }
+        )
 
-    async def _build_rxnorm_candidate(
+    async def _persist_rxnorm_candidate(
         self,
         *,
         rxcui: str,
         display_name: str,
-        score: float,
-        matched_query: str,
-        attribution: dict[str, Any],
     ) -> dict[str, Any]:
         try:
             raw_ingredients = await self.rxnorm.get_ingredients(rxcui)
         except RxNormClientError:
             raw_ingredients = []
 
-        active_ingredients = [
-            {
-                "name": ing["name"],
-                "rxcui": ing.get("rxcui") or None,
-                "strength": None,
-                "source": self.rxnorm.SOURCE_NAME,
-            }
-            for ing in raw_ingredients
-        ]
-        generic_name = (
-            ", ".join(ing["name"] for ing in active_ingredients) if active_ingredients else None
+        return self.catalog.upsert_medicine(
+            brand_name=display_name,
+            generic_name=", ".join(i["name"] for i in raw_ingredients) or None,
+            external_source="rxnorm",
+            external_id=rxcui,
+            source=self.rxnorm.SOURCE_NAME,
+            salts=[
+                {
+                    "normalized_name": ing["name"],
+                    "display_name": ing["name"],
+                    "strength_text": None,
+                }
+                for ing in raw_ingredients
+                if str(ing.get("name", "")).strip()
+            ],
         )
-        return {
-            "id": f"rxcui:{rxcui}",
-            "source": self.rxnorm.SOURCE_NAME,
-            "source_id": rxcui,
-            "display_name": display_name,
-            "generic_name": generic_name,
-            "brand_name": None,
-            "dosage_form": None,
-            "strength": None,
-            "active_ingredients": active_ingredients,
-            "rxcui": rxcui,
-            "cdci_code": None,
-            "match_score": score,
-            "matched_query": matched_query,
-            "requires_confirmation": True,
-            "source_attribution": attribution,
-        }
 
     async def confirm_and_add(
         self,
@@ -289,41 +234,16 @@ class MedicineSearchService:
         confirmed: bool,
         user_dosage_note: str | None = None,
     ) -> dict[str, Any]:
-        """Verify medicine ID against a real source and persist it only after explicit confirmation."""
+        """Legacy helper preserved for /api/v1/medicines/confirm."""
         if not confirmed:
-            raise ValueError("Explicit user confirmation (confirmed=true) is required before adding a medicine.")
-
-        normalized_id = medicine_id.strip()
-        if normalized_id.startswith("cdci:"):
-            code = normalized_id.split(":", 1)[1]
+            raise ValueError("Explicit user confirmation (confirmed=true) is required.")
+        if medicine_id.startswith("cdci:"):
+            code = medicine_id.split(":", 1)[1]
             record = self.cdci.get_by_code(code)
             if record is None:
-                raise LookupError(f"CDCI medicine '{normalized_id}' was not found in local dataset.")
-
-            # Optionally resolve RxCUI for Indian substances via RxNorm
-            ingredients: list[dict[str, Any]] = []
-            resolved_rxcui: str | None = None
-            for sub in record.substances:
-                rxcui = None
-                try:
-                    ids = await self.rxnorm.find_rxcui_by_name(sub)
-                    if ids:
-                        rxcui = ids[0]
-                        if resolved_rxcui is None:
-                            resolved_rxcui = rxcui
-                except RxNormClientError:
-                    pass
-                ingredients.append(
-                    {
-                        "name": sub,
-                        "rxcui": rxcui,
-                        "strength": record.strength,
-                        "source": self.cdci.SOURCE_NAME,
-                    }
-                )
-
-            entry = {
-                "id": normalized_id,
+                raise LookupError(f"CDCI medicine '{medicine_id}' not found.")
+            payload = {
+                "id": medicine_id,
                 "source": self.cdci.SOURCE_NAME,
                 "source_id": record.code,
                 "display_name": record.display_name,
@@ -331,62 +251,42 @@ class MedicineSearchService:
                 "brand_name": record.brand_name,
                 "dosage_form": record.dosage_form,
                 "strength": record.strength,
-                "active_ingredients": ingredients,
-                "rxcui": resolved_rxcui,
+                "active_ingredients": [
+                    {"name": s, "rxcui": None, "strength": record.strength, "source": self.cdci.SOURCE_NAME}
+                    for s in record.substances
+                ],
+                "rxcui": None,
                 "cdci_code": record.code,
                 "source_attribution": self.cdci.attribution(),
+                "confirmed_at": datetime.now(timezone.utc).isoformat(),
                 "user_dosage_note": user_dosage_note,
             }
-            return self.cache.add_confirmed_medicine(entry)
+            return self.cache.add_confirmed_medicine(payload)
 
-        # Default: RxNorm lookup (accepts "rxcui:123" or bare numeric RxCUI)
-        rxcui = normalized_id.split(":", 1)[1] if normalized_id.startswith("rxcui:") else normalized_id
+        rxcui = medicine_id.split(":", 1)[1] if medicine_id.startswith("rxcui:") else medicine_id
         if not rxcui.isdigit():
-            raise LookupError(f"Unsupported or unknown medicine identifier '{medicine_id}'.")
-
-        try:
-            props = await self.rxnorm.get_rxcui_properties(rxcui)
-            ver = await self.rxnorm.get_version()
-            raw_ings = await self.rxnorm.get_ingredients(rxcui)
-        except RxNormClientError as exc:
-            raise LookupError(f"Could not verify RxCUI '{rxcui}': {exc}") from exc
-
-        if not props or not props.get("name"):
-            raise LookupError(f"RxCUI '{rxcui}' was not found in RxNorm.")
-
-        active_ingredients = [
-            {
-                "name": ing["name"],
-                "rxcui": ing.get("rxcui") or None,
-                "strength": None,
-                "source": self.rxnorm.SOURCE_NAME,
-            }
-            for ing in raw_ings
-        ]
-        # If the RxCUI itself is already an ingredient (IN/MIN/PIN), include it directly
-        if not active_ingredients and props.get("tty") in {"IN", "MIN", "PIN"}:
-            active_ingredients = [
-                {
-                    "name": str(props["name"]),
-                    "rxcui": rxcui,
-                    "strength": None,
-                    "source": self.rxnorm.SOURCE_NAME,
-                }
-            ]
-
-        entry = {
+            raise LookupError(f"Medicine '{medicine_id}' was not found.")
+        props = await self.rxnorm.get_rxcui_properties(rxcui)
+        if not props:
+            raise LookupError(f"RxNorm medicine '{medicine_id}' not found.")
+        raw_ings = await self.rxnorm.get_ingredients(rxcui)
+        payload = {
             "id": f"rxcui:{rxcui}",
             "source": self.rxnorm.SOURCE_NAME,
             "source_id": rxcui,
-            "display_name": str(props["name"]),
-            "generic_name": ", ".join(i["name"] for i in active_ingredients) or str(props["name"]),
+            "display_name": str(props.get("name") or f"RxCUI {rxcui}"),
+            "generic_name": ", ".join(i["name"] for i in raw_ings) or None,
             "brand_name": None,
             "dosage_form": None,
             "strength": None,
-            "active_ingredients": active_ingredients,
+            "active_ingredients": [
+                {"name": i["name"], "rxcui": i.get("rxcui"), "strength": None, "source": self.rxnorm.SOURCE_NAME}
+                for i in raw_ings
+            ],
             "rxcui": rxcui,
             "cdci_code": None,
-            "source_attribution": self.rxnorm.attribution(dataset_version=ver.get("version")),
+            "source_attribution": self.rxnorm.attribution(),
+            "confirmed_at": datetime.now(timezone.utc).isoformat(),
             "user_dosage_note": user_dosage_note,
         }
-        return self.cache.add_confirmed_medicine(entry)
+        return self.cache.add_confirmed_medicine(payload)
