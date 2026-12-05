@@ -38,7 +38,24 @@ class Strings {
       'Photo captured. Medicine recognition will be added soon.';
   static const scanCaptureFailed =
       'Could not take the photo. Please try again.';
+  static const scanReadingStrip = 'Reading medicine strip…';
+  static const scanNoMatch =
+      'We could not match this medicine strip. '
+      'Try again closer to the light, or type the name.';
+  static const scanTryAgain = 'Try again';
   static const scanTypeInstead = 'Type the name instead';
+
+  // ── Scan candidates ───────────────────────────────────────────────────
+  static const scanCandidatesTitle = 'Choose medicine';
+  static const scanCandidatesHeading =
+      'We found more than one medicine. Tap the right one:';
+  static const scanCandidatesNone = 'None of these — type the name';
+
+  // ── OCR ───────────────────────────────────────────────────────────────
+  static const ocrNoText =
+      'No text was found on this strip. Please try again or type the name.';
+  static const ocrFailed =
+      'Could not read text from this photo. Please try again or type the name.';
 
   // ── Find / Add medicine ───────────────────────────────────────────────
   static const findTitle = 'Find medicine';

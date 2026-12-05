@@ -15,11 +15,11 @@ CheckResult _makeResult(OverallStatus status) => CheckResult(
       disclaimer: Strings.disclaimer,
     );
 
-CheckResult _redResult() => CheckResult(
+CheckResult _redResult() => const CheckResult(
       overall: OverallStatus.red,
       summary: 'Two of your medicines should not be taken together.',
-      duplicates: const [],
-      interactions: const [
+      duplicates: [],
+      interactions: [
         InteractionFinding(
           saltA: 'aspirin',
           saltB: 'warfarin',
@@ -29,7 +29,7 @@ CheckResult _redResult() => CheckResult(
           source: 'test',
         )
       ],
-      unchecked: const [],
+      unchecked: [],
       dataVersion: 'test',
       disclaimer: Strings.disclaimer,
     );

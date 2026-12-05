@@ -82,7 +82,7 @@ class MyMedicinesScreen extends ConsumerWidget {
   }
 
   Widget _buildEmptyState() {
-    return Center(
+    return const Center(
       child: Text(
         Strings.myMedsEmpty,
         style: AppTheme.bodyStyle,

@@ -7,7 +7,7 @@ import 'package:pillsafe/core/strings.dart';
 /// than what the data warrants (Phase 3 spec / README §5).
 void main() {
   group('CheckResult safety guards', () {
-    Map<String, dynamic> _base({
+    Map<String, dynamic> baseJson({
       required String overall,
       List<Map<String, dynamic>> duplicates = const [],
       List<Map<String, dynamic>> interactions = const [],
@@ -24,18 +24,18 @@ void main() {
         };
 
     test('Guard 1: unknown overall becomes grey', () {
-      final result = CheckResult.fromJson(_base(overall: 'bogus'));
+      final result = CheckResult.fromJson(baseJson(overall: 'bogus'));
       expect(result.overall, OverallStatus.grey);
     });
 
     test('Guard 1: missing overall (null) becomes grey', () {
-      final json = _base(overall: 'green')..remove('overall');
+      final json = baseJson(overall: 'green')..remove('overall');
       final result = CheckResult.fromJson(json);
       expect(result.overall, OverallStatus.grey);
     });
 
     test('Guard 2: green with unchecked medicine becomes grey', () {
-      final result = CheckResult.fromJson(_base(
+      final result = CheckResult.fromJson(baseJson(
         overall: 'green',
         unchecked: [
           {'medicine_id': 999, 'reason': 'Not found'}
@@ -45,7 +45,7 @@ void main() {
     });
 
     test('Guard 2: yellow with unchecked stays yellow (not softened to grey)', () {
-      final result = CheckResult.fromJson(_base(
+      final result = CheckResult.fromJson(baseJson(
         overall: 'yellow',
         unchecked: [
           {'medicine_id': 999, 'reason': 'Not found'}
@@ -63,7 +63,7 @@ void main() {
     });
 
     test('Guard 3: green with a duplicate finding becomes yellow', () {
-      final result = CheckResult.fromJson(_base(
+      final result = CheckResult.fromJson(baseJson(
         overall: 'green',
         duplicates: [
           {
@@ -78,7 +78,7 @@ void main() {
     });
 
     test('Guard 3: green with an interaction becomes at least yellow', () {
-      final result = CheckResult.fromJson(_base(
+      final result = CheckResult.fromJson(baseJson(
         overall: 'green',
         interactions: [
           {
@@ -96,7 +96,7 @@ void main() {
     });
 
     test('Guard 4: any major interaction becomes red regardless of declared status', () {
-      final result = CheckResult.fromJson(_base(
+      final result = CheckResult.fromJson(baseJson(
         overall: 'yellow', // declared yellow, but guard must upgrade to red
         interactions: [
           {
@@ -114,7 +114,7 @@ void main() {
     });
 
     test('Guard 4: declared green with major interaction becomes red', () {
-      final result = CheckResult.fromJson(_base(
+      final result = CheckResult.fromJson(baseJson(
         overall: 'green',
         interactions: [
           {
@@ -132,7 +132,7 @@ void main() {
     });
 
     test('Clean result with all identified medicines stays green', () {
-      final result = CheckResult.fromJson(_base(overall: 'green'));
+      final result = CheckResult.fromJson(baseJson(overall: 'green'));
       expect(result.overall, OverallStatus.green);
     });
   });

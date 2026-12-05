@@ -113,7 +113,7 @@ class _FindMedicineScreenState extends ConsumerState<FindMedicineScreen> {
       return const SizedBox.shrink();
     }
     if (_results!.isEmpty) {
-      return Center(
+      return const Center(
         child: Text(
           Strings.findNoResults,
           style: AppTheme.bodyStyle,

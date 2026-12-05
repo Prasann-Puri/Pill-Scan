@@ -65,7 +65,7 @@ class ConfirmScreen extends ConsumerWidget {
                     borderRadius: BorderRadius.circular(10),
                     border: Border.all(color: AppTheme.greyBorder),
                   ),
-                  child: Text(
+                  child: const Text(
                     Strings.confirmNoIngredient,
                     style: AppTheme.bodyStyle,
                   ),

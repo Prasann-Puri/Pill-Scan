@@ -9,10 +9,10 @@ import 'package:pillsafe/features/confirm/confirm_screen.dart';
 import 'package:pillsafe/providers.dart';
 
 void main() {
-  final testMedicine = MedicineSearchResult(
+  const testMedicine = MedicineSearchResult(
     medicineId: 101,
     brandName: 'Crocin 500',
-    salts: const [Salt(id: 7, name: 'paracetamol', strengthText: '500 mg')],
+    salts: [Salt(id: 7, name: 'paracetamol', strengthText: '500 mg')],
     matchScore: 1.0,
   );
 
@@ -29,7 +29,7 @@ void main() {
       await tester.pumpWidget(
         UncontrolledProviderScope(
           container: container,
-          child: MaterialApp(home: ConfirmScreen(medicine: testMedicine)),
+          child: const MaterialApp(home: ConfirmScreen(medicine: testMedicine)),
         ),
       );
 
@@ -49,7 +49,7 @@ void main() {
       await tester.pumpWidget(
         UncontrolledProviderScope(
           container: container,
-          child: MaterialApp(home: ConfirmScreen(medicine: testMedicine)),
+          child: const MaterialApp(home: ConfirmScreen(medicine: testMedicine)),
         ),
       );
 
@@ -73,7 +73,7 @@ void main() {
       await tester.pumpWidget(
         UncontrolledProviderScope(
           container: container,
-          child: MaterialApp(home: ConfirmScreen(medicine: testMedicine)),
+          child: const MaterialApp(home: ConfirmScreen(medicine: testMedicine)),
         ),
       );
 

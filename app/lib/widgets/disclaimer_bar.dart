@@ -20,15 +20,15 @@ class DisclaimerBar extends StatelessWidget {
             top: BorderSide(color: Color(0xFFCDC200), width: 2),
           ),
         ),
-        child: Row(
+        child: const Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Icon(Icons.info_outline, size: 22, color: Color(0xFF5F4A00)),
-            const SizedBox(width: 10),
+            Icon(Icons.info_outline, size: 22, color: Color(0xFF5F4A00)),
+            SizedBox(width: 10),
             Expanded(
               child: Text(
                 Strings.disclaimer,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: kSmallTextSp,
                   color: Color(0xFF3D3000),
                   fontWeight: FontWeight.w500,

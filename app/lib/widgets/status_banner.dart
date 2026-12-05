@@ -50,7 +50,7 @@ class StatusBanner extends StatelessWidget {
   static _BannerConfig _configFor(OverallStatus status) {
     switch (status) {
       case OverallStatus.green:
-        return _BannerConfig(
+        return const _BannerConfig(
           fill: AppTheme.greenFill,
           border: AppTheme.greenBorder,
           textColor: AppTheme.greenText,
@@ -59,7 +59,7 @@ class StatusBanner extends StatelessWidget {
           semanticsLabel: 'Status: ${Strings.statusGreen}',
         );
       case OverallStatus.yellow:
-        return _BannerConfig(
+        return const _BannerConfig(
           fill: AppTheme.yellowFill,
           border: AppTheme.yellowBorder,
           textColor: AppTheme.yellowText,
@@ -68,7 +68,7 @@ class StatusBanner extends StatelessWidget {
           semanticsLabel: 'Status: ${Strings.statusYellow}',
         );
       case OverallStatus.red:
-        return _BannerConfig(
+        return const _BannerConfig(
           fill: AppTheme.redFill,
           border: AppTheme.redBorder,
           textColor: AppTheme.redText,
@@ -77,7 +77,7 @@ class StatusBanner extends StatelessWidget {
           semanticsLabel: 'Status: ${Strings.statusRed}',
         );
       case OverallStatus.grey:
-        return _BannerConfig(
+        return const _BannerConfig(
           fill: AppTheme.greyFill,
           border: AppTheme.greyBorder,
           textColor: AppTheme.greyText,
