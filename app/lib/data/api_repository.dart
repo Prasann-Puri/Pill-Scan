@@ -21,7 +21,7 @@ class ApiMedicineRepository implements MedicineRepository {
   ApiMedicineRepository({
     required this.baseUrl,
     http.Client? client,
-    this.timeout = const Duration(seconds: 10),
+    this.timeout = const Duration(seconds: 25),
   }) : _client = client ?? http.Client();
 
   final String baseUrl;

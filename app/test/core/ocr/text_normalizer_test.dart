@@ -123,5 +123,32 @@ void main() {
       expect(lowerQueries.toSet().length, lowerQueries.length);
       expect(result.candidateQueries, containsAll(['Crocin 500', 'Crocin']));
     });
+
+    test('extracts batch number and expiry date separately without polluting queries', () {
+      final ocr = OcrResult.success(
+        rawText: 'Crocin 500 mg\nB.No. AB1234\nEXP 05/2024',
+        lines: const ['Crocin 500 mg', 'B.No. AB1234', 'EXP 05/2024'],
+      );
+
+      final result = normalizer.normalize(ocr);
+      expect(result.candidateQueries, containsAll(['Crocin 500', 'Crocin']));
+      expect(result.candidateQueries.any((q) => q.contains('AB1234')), isFalse);
+      expect(result.stripMetadata.batchNumber, 'AB1234');
+      expect(result.stripMetadata.expiryDateText, '05/2024');
+      expect(result.stripMetadata.isExpired(now: DateTime(2026, 12, 9)), isTrue);
+      expect(result.stripMetadata.isExpired(now: DateTime(2024, 5, 15)), isFalse);
+    });
+
+    test('extracts month-name expiry formats such as EXP AUG 2030', () {
+      final ocr = OcrResult.success(
+        rawText: 'Dolo 650\nBatch No: X-90\nExp: AUG 2030',
+        lines: const ['Dolo 650', 'Batch No: X-90', 'Exp: AUG 2030'],
+      );
+
+      final result = normalizer.normalize(ocr);
+      expect(result.stripMetadata.batchNumber, 'X-90');
+      expect(result.stripMetadata.expiryDateText, '08/2030');
+      expect(result.stripMetadata.isExpired(now: DateTime(2026, 12, 9)), isFalse);
+    });
   });
 }

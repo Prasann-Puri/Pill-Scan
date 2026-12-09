@@ -3,6 +3,7 @@ import '../../core/constants.dart';
 import '../../core/strings.dart';
 import '../../core/theme.dart';
 import '../../domain/medicine_search_result.dart';
+import '../../domain/strip_metadata.dart';
 import '../../widgets/app_back_button.dart';
 import '../../widgets/big_button.dart';
 import '../confirm/confirm_screen.dart';
@@ -16,9 +17,11 @@ class ScanCandidatesScreen extends StatelessWidget {
   const ScanCandidatesScreen({
     super.key,
     required this.candidates,
+    this.stripMetadata = const StripMetadata(),
   });
 
   final List<MedicineSearchResult> candidates;
+  final StripMetadata stripMetadata;
 
   @override
   Widget build(BuildContext context) {
@@ -48,7 +51,10 @@ class ScanCandidatesScreen extends StatelessWidget {
                   separatorBuilder: (_, __) => const SizedBox(height: 12),
                   itemBuilder: (context, index) {
                     final med = candidates[index];
-                    return _CandidateTile(medicine: med);
+                    return _CandidateTile(
+                      medicine: med,
+                      stripMetadata: stripMetadata,
+                    );
                   },
                 ),
               ),
@@ -75,9 +81,13 @@ class ScanCandidatesScreen extends StatelessWidget {
 }
 
 class _CandidateTile extends StatelessWidget {
-  const _CandidateTile({required this.medicine});
+  const _CandidateTile({
+    required this.medicine,
+    required this.stripMetadata,
+  });
 
   final MedicineSearchResult medicine;
+  final StripMetadata stripMetadata;
 
   @override
   Widget build(BuildContext context) {
@@ -96,7 +106,10 @@ class _CandidateTile extends StatelessWidget {
           Navigator.push(
             context,
             MaterialPageRoute(
-              builder: (_) => ConfirmScreen(medicine: medicine),
+              builder: (_) => ConfirmScreen(
+                medicine: medicine,
+                stripMetadata: stripMetadata,
+              ),
             ),
           );
         },

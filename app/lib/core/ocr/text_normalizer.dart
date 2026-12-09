@@ -1,3 +1,4 @@
+import '../../domain/strip_metadata.dart';
 import 'normalized_ocr_text.dart';
 import 'ocr_result.dart';
 
@@ -67,11 +68,45 @@ class TextNormalizer {
     r'₹|\b\d{1,2}[/\-]\d{2,4}\b',
   );
 
+  static final RegExp _batchExtractRe = RegExp(
+    r'\b(?:b\.?\s*no|batch(?:\s*no)?|lot(?:\s*no)?)\b[:.\s#-]*([A-Za-z0-9][A-Za-z0-9\-/]{1,19})',
+    caseSensitive: false,
+  );
+
+  static final RegExp _expiryNumericRe = RegExp(
+    r'\b(?:exp(?:\.|iry)?(?:\s*date)?|use\s+before|best\s+before)\b[:.\s#-]*(\d{1,2})[/\-](\d{2,4})',
+    caseSensitive: false,
+  );
+
+  static final RegExp _expiryMonthNameRe = RegExp(
+    r'\b(?:exp(?:\.|iry)?(?:\s*date)?|use\s+before|best\s+before)\b[:.\s#-]*(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*[\s/\-,]+(\d{2,4})',
+    caseSensitive: false,
+  );
+
+  static const Map<String, int> _monthMap = {
+    'jan': 1,
+    'feb': 2,
+    'mar': 3,
+    'apr': 4,
+    'may': 5,
+    'jun': 6,
+    'jul': 7,
+    'aug': 8,
+    'sep': 9,
+    'sept': 9,
+    'oct': 10,
+    'nov': 11,
+    'dec': 12,
+  };
+
   /// Normalizes [ocrResult] into structured lines and deduplicated search queries.
   NormalizedOcrText normalize(OcrResult ocrResult) {
     final normalizedLines = <NormalizedOcrLine>[];
     final queries = <String>[];
     final seenQueriesLower = <String>{};
+    String? batchNumber;
+    String? expiryDateText;
+    DateTime? expiryDate;
 
     void addQuery(String query) {
       final trimmed = query.trim();
@@ -96,6 +131,15 @@ class TextNormalizer {
         continue;
       }
 
+      batchNumber ??= _extractBatchNumber(original);
+      if (expiryDateText == null) {
+        final parsedExpiry = _extractExpiry(original);
+        if (parsedExpiry != null) {
+          expiryDateText = parsedExpiry.$1;
+          expiryDate = parsedExpiry.$2;
+        }
+      }
+
       final isNoise = _isPackagingNoise(cleaned) || !_hasUsableMedicineToken(cleaned);
 
       normalizedLines.add(
@@ -117,7 +161,47 @@ class TextNormalizer {
       rawText: ocrResult.rawText,
       lines: normalizedLines,
       candidateQueries: queries,
+      stripMetadata: StripMetadata(
+        batchNumber: batchNumber,
+        expiryDateText: expiryDateText,
+        expiryDate: expiryDate,
+      ),
     );
+  }
+
+  String? _extractBatchNumber(String line) {
+    final match = _batchExtractRe.firstMatch(line);
+    if (match == null) return null;
+    final value = match.group(1)?.trim();
+    if (value == null || value.isEmpty) return null;
+    return value;
+  }
+
+  (String, DateTime)? _extractExpiry(String line) {
+    final numMatch = _expiryNumericRe.firstMatch(line);
+    if (numMatch != null) {
+      final month = int.tryParse(numMatch.group(1)!);
+      final rawYear = int.tryParse(numMatch.group(2)!);
+      if (month != null && month >= 1 && month <= 12 && rawYear != null) {
+        final year = rawYear < 100 ? 2000 + rawYear : rawYear;
+        final label = '${month.toString().padLeft(2, '0')}/$year';
+        return (label, DateTime(year, month + 1, 0));
+      }
+    }
+
+    final nameMatch = _expiryMonthNameRe.firstMatch(line);
+    if (nameMatch != null) {
+      final monthKey = nameMatch.group(1)!.toLowerCase();
+      final month = _monthMap[monthKey];
+      final rawYear = int.tryParse(nameMatch.group(2)!);
+      if (month != null && rawYear != null) {
+        final year = rawYear < 100 ? 2000 + rawYear : rawYear;
+        final label = '${month.toString().padLeft(2, '0')}/$year';
+        return (label, DateTime(year, month + 1, 0));
+      }
+    }
+
+    return null;
   }
 
   String _cleanLine(String line) {

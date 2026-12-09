@@ -254,8 +254,10 @@ class _CameraScanScreenState extends ConsumerState<CameraScanScreen>
           await Navigator.push(
             context,
             MaterialPageRoute(
-              builder: (_) =>
-                  ConfirmScreen(medicine: matchResult.candidates.first),
+              builder: (_) => ConfirmScreen(
+                medicine: matchResult.candidates.first,
+                stripMetadata: matchResult.stripMetadata,
+              ),
             ),
           );
           break;
@@ -263,8 +265,10 @@ class _CameraScanScreenState extends ConsumerState<CameraScanScreen>
           await Navigator.push(
             context,
             MaterialPageRoute(
-              builder: (_) =>
-                  ScanCandidatesScreen(candidates: matchResult.candidates),
+              builder: (_) => ScanCandidatesScreen(
+                candidates: matchResult.candidates,
+                stripMetadata: matchResult.stripMetadata,
+              ),
             ),
           );
           break;

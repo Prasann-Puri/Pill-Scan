@@ -90,6 +90,14 @@ class MedicineSearchService:
                     med = self._persist_cdci_record(record)
                     _record_candidate(med, score)
 
+        # Return early if local catalog / CDCI already satisfied the query limit.
+        if len(by_medicine_id) >= limit:
+            results = sorted(
+                by_medicine_id.values(),
+                key=lambda c: (-c["match_score"], c["brand_name"].lower()),
+            )[:limit]
+            return {"query": query, "results": results}
+
         # 2. ABDM Drug Registry lookup (if configured)
         if self.abdm.is_configured:
             try:

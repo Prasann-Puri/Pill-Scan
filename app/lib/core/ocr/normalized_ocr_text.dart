@@ -1,3 +1,5 @@
+import '../../domain/strip_metadata.dart';
+
 /// A single OCR line paired with its deterministic normalized form and noise flag.
 class NormalizedOcrLine {
   const NormalizedOcrLine({
@@ -23,6 +25,7 @@ class NormalizedOcrText {
     required this.rawText,
     required List<NormalizedOcrLine> lines,
     required List<String> candidateQueries,
+    this.stripMetadata = const StripMetadata(),
   })  : lines = List<NormalizedOcrLine>.unmodifiable(lines),
         candidateQueries = List<String>.unmodifiable(candidateQueries);
 
@@ -34,6 +37,9 @@ class NormalizedOcrText {
 
   /// Ordered, deduplicated search queries derived from useful non-noise lines.
   final List<String> candidateQueries;
+
+  /// Extracted batch number and expiry date (kept separate from medicine search).
+  final StripMetadata stripMetadata;
 
   bool get hasUsableQueries => candidateQueries.isNotEmpty;
 }

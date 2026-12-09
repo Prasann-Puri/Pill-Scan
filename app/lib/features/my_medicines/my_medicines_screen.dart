@@ -123,6 +123,44 @@ class MyMedicinesScreen extends ConsumerWidget {
                       style: AppTheme.bodyStyle
                           .copyWith(color: AppTheme.textSecondary),
                     ),
+                    if (med.batchNumber != null || med.expiryDateText != null) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        [
+                          if (med.batchNumber != null)
+                            '${Strings.stripBatchLabel}${med.batchNumber}',
+                          if (med.expiryDateText != null)
+                            '${Strings.stripExpiryLabel}${med.expiryDateText}',
+                        ].join(' • '),
+                        style: AppTheme.bodyStyle.copyWith(
+                          color: med.isExpired()
+                              ? AppTheme.redText
+                              : AppTheme.textSecondary,
+                          fontWeight:
+                              med.isExpired() ? FontWeight.bold : FontWeight.normal,
+                        ),
+                      ),
+                    ],
+                    if (med.isExpired()) ...[
+                      const SizedBox(height: 6),
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.warning_amber_rounded,
+                            color: AppTheme.redBorder,
+                            size: 20,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            Strings.myMedsExpiredBadge,
+                            style: AppTheme.bodyStyle.copyWith(
+                              color: AppTheme.redText,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ],
                 ),
               ),

@@ -4,6 +4,7 @@ import '../../core/strings.dart';
 import '../../core/theme.dart';
 import '../../domain/medicine_search_result.dart';
 import '../../domain/my_medicine.dart';
+import '../../domain/strip_metadata.dart';
 import '../../providers.dart';
 import '../../widgets/app_back_button.dart';
 import '../../widgets/big_button.dart';
@@ -14,9 +15,14 @@ import '../my_medicines/my_medicines_screen.dart';
 /// A medicine is ONLY added after the user taps "Yes, add it".
 /// (README §5 rule 3 / Phase 3 spec rule 2).
 class ConfirmScreen extends ConsumerWidget {
-  const ConfirmScreen({super.key, required this.medicine});
+  const ConfirmScreen({
+    super.key,
+    required this.medicine,
+    this.stripMetadata = const StripMetadata(),
+  });
 
   final MedicineSearchResult medicine;
+  final StripMetadata stripMetadata;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -71,6 +77,67 @@ class ConfirmScreen extends ConsumerWidget {
                   ),
                 ),
               ],
+              if (stripMetadata.hasAny) ...[
+                const SizedBox(height: 16),
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: stripMetadata.isExpired()
+                        ? AppTheme.redFill
+                        : AppTheme.surfaceWhite,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: stripMetadata.isExpired()
+                          ? AppTheme.redBorder
+                          : AppTheme.cardBorder,
+                      width: stripMetadata.isExpired() ? 2 : 1,
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (stripMetadata.batchNumber != null)
+                        Text(
+                          '${Strings.stripBatchLabel}${stripMetadata.batchNumber}',
+                          style: AppTheme.bodyStyle,
+                        ),
+                      if (stripMetadata.expiryDateText != null)
+                        Text(
+                          '${Strings.stripExpiryLabel}${stripMetadata.expiryDateText}',
+                          style: AppTheme.bodyStyle.copyWith(
+                            fontWeight: FontWeight.bold,
+                            color: stripMetadata.isExpired()
+                                ? AppTheme.redText
+                                : AppTheme.textPrimary,
+                          ),
+                        ),
+                      if (stripMetadata.isExpired()) ...[
+                        const SizedBox(height: 8),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Icon(
+                              Icons.warning_amber_rounded,
+                              color: AppTheme.redBorder,
+                              size: 24,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                Strings.stripExpiredWarning,
+                                style: AppTheme.bodyStyle.copyWith(
+                                  color: AppTheme.redText,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
               const Spacer(),
               // YES button — adds medicine
               BigButton(
@@ -99,6 +166,9 @@ class ConfirmScreen extends ConsumerWidget {
       brandName: medicine.brandName,
       salts: medicine.salts,
       confirmedAt: DateTime.now(),
+      batchNumber: stripMetadata.batchNumber,
+      expiryDateText: stripMetadata.expiryDateText,
+      expiryDate: stripMetadata.expiryDate,
     );
     ref.read(medicineListProvider.notifier).add(myMedicine);
 

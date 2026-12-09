@@ -2,12 +2,23 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/strings.dart';
 import 'core/theme.dart';
+import 'data/local_medicine_store.dart';
 import 'features/home/home_screen.dart';
+import 'providers.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final store = await SqliteMedicineStore.open();
+  final initialMedicines = await store.loadAll();
+
   runApp(
-    // ProviderScope is required at the root for Riverpod.
-    const ProviderScope(child: PillSafeApp()),
+    ProviderScope(
+      overrides: [
+        localMedicineStoreProvider.overrideWithValue(store),
+        initialMedicinesProvider.overrideWithValue(initialMedicines),
+      ],
+      child: const PillSafeApp(),
+    ),
   );
 }
 

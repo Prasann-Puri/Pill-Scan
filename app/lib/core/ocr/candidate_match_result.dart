@@ -1,4 +1,5 @@
 import '../../domain/medicine_search_result.dart';
+import '../../domain/strip_metadata.dart';
 import 'normalized_ocr_text.dart';
 
 /// Outcome of matching normalized OCR text against [MedicineRepository].
@@ -70,4 +71,6 @@ class CandidateMatchResult {
   final List<MedicineSearchResult> candidates;
   final NormalizedOcrText normalizedText;
   final String? errorMessage;
+
+  StripMetadata get stripMetadata => normalizedText.stripMetadata;
 }

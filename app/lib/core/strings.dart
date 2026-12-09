@@ -74,6 +74,11 @@ class Strings {
       'It will show as "Could not check" in results.';
   static const confirmYes = 'Yes, add it';
   static const confirmNo = 'No, search again';
+  static const stripBatchLabel = 'Batch no: ';
+  static const stripExpiryLabel = 'Expiry: ';
+  static const stripExpiredWarning =
+      'This medicine strip appears expired. Do not take expired medicine — check the physical strip and ask your doctor or pharmacist.';
+  static const myMedsExpiredBadge = 'Expired — check strip';
 
   // ── My Medicines ──────────────────────────────────────────────────────
   static const myMedsTitle = 'My medicines';
