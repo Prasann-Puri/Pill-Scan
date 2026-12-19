@@ -49,11 +49,27 @@ async def health_check(
         container.drugbank.status(),
     ]
 
+    if hasattr(container.catalog, "health_status"):
+        db_status = container.catalog.health_status()
+    else:
+        db_status = {
+            "backend": "sqlite",
+            "configured": True,
+            "available": True,
+            "message": "SQLite catalog active.",
+        }
+
+    db_available = bool(db_status.get("available", False))
+    repo_backend = str(db_status.get("backend", "sqlite"))
+
     return HealthResponse(
-        status="ok",
+        status="ok" if db_available else "degraded",
         app_name=container.settings.app_name,
         version=container.settings.app_version,
         environment=container.settings.app_env,
+        repository_backend=repo_backend,
+        database_available=db_available,
+        database=db_status,
         cache=container.cache.stats(),
         sources=sources,
         disclaimer=MEDICAL_DISCLAIMER,

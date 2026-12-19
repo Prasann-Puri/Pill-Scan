@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pillsafe/core/strings.dart';
+import 'package:pillsafe/core/theme.dart';
 import 'package:pillsafe/domain/check_result.dart';
 import 'package:pillsafe/features/result/result_screen.dart';
 import 'package:pillsafe/widgets/disclaimer_bar.dart';
@@ -85,6 +86,89 @@ void main() {
       expect(btn, findsOneWidget);
       final size = tester.getSize(btn);
       expect(size.height, greaterThanOrEqualTo(64));
+    });
+
+    testWidgets('all four interaction severity presentations render expected border and label',
+        (tester) async {
+      final cases = <(String, Color)>[
+        ('major', AppTheme.redBorder),
+        ('moderate', AppTheme.yellowBorder),
+        ('minor', AppTheme.greyBorder),
+        ('unknown', AppTheme.greyBorder),
+      ];
+
+      for (final (severity, expectedColor) in cases) {
+        final result = CheckResult(
+          overall: OverallStatus.yellow,
+          summary: 'Interaction check.',
+          duplicates: const [],
+          interactions: [
+            InteractionFinding(
+              saltA: 'drug_a',
+              saltB: 'drug_b',
+              medicineIds: const [1, 2],
+              severity: severity,
+              description: 'Test description.',
+              source: 'ONC_HP_DDI',
+            ),
+          ],
+          unchecked: const [],
+          dataVersion: 'test',
+          disclaimer: Strings.disclaimer,
+        );
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpWidget(wrap(result));
+        await tester.tap(find.text(Strings.resultTellMore));
+        await tester.pumpAndSettle();
+        expect(find.text('Severity: ${severity.toUpperCase()}'), findsOneWidget);
+        final headingFinder = find.text(Strings.resultInteractionHeading);
+        expect(headingFinder, findsOneWidget);
+        final headingWidget = tester.widget<Text>(headingFinder);
+        expect(headingWidget.style?.color, expectedColor);
+      }
+    });
+
+    testWidgets('timing guidance displays resolvesInteraction note',
+        (tester) async {
+      const result = CheckResult(
+        overall: OverallStatus.yellow,
+        summary: 'Timing note.',
+        duplicates: [],
+        interactions: [],
+        timingGuidance: [
+          TimingGuidanceFinding(
+            saltA: 'ciprofloxacin',
+            saltB: 'calcium carbonate',
+            separationMinutes: 120,
+            explanation: 'Separate doses.',
+            resolvesInteraction: true,
+            source: 'clinical_review',
+          ),
+          TimingGuidanceFinding(
+            saltA: 'warfarin',
+            saltB: 'aspirin',
+            explanation: 'Concurrent bleeding risk.',
+            resolvesInteraction: false,
+            source: 'clinical_review',
+          ),
+        ],
+        unchecked: [],
+        dataVersion: 'test',
+        disclaimer: Strings.disclaimer,
+      );
+
+      await tester.pumpWidget(wrap(result));
+      await tester.tap(find.text(Strings.resultTellMore));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Spacing doses may help reduce absorption interaction.'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('Spacing doses does not eliminate systemic interaction.'),
+        findsOneWidget,
+      );
     });
   });
 }

@@ -15,6 +15,7 @@ from app.clients.rxnorm import RxNormClient
 from app.core.cache import SQLiteCache
 from app.core.catalog_repository import CatalogRepository
 from app.core.config import Settings
+from app.core.postgres_catalog_repository import PostgresCatalogRepository
 from app.services.interaction_checker import InteractionCheckerService
 from app.services.medicine_detail import MedicineDetailService
 from app.services.medicine_search import MedicineSearchService
@@ -44,7 +45,13 @@ def build_container(
 ) -> ServiceContainer:
     """Construct all clients and services from runtime settings."""
     cache = SQLiteCache(settings.resolved_cache_db_path)
-    catalog = CatalogRepository(settings.resolved_cache_db_path)
+    if settings.database_url.strip():
+        catalog: Any = PostgresCatalogRepository(
+            settings.database_url.strip(),
+            api_role=settings.postgres_api_role,
+        )
+    else:
+        catalog = CatalogRepository(settings.resolved_cache_db_path)
     rxnorm = RxNormClient(
         base_url=settings.rxnorm_base_url,
         cache=cache,
@@ -88,6 +95,7 @@ def build_container(
         rxnorm=rxnorm,
         openfda=openfda,
         cdci=cdci,
+        catalog=catalog,
     )
     checker_service = InteractionCheckerService(
         rxnorm=rxnorm,

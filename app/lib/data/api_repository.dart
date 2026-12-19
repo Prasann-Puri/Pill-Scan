@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import '../domain/check_result.dart';
 import '../domain/medicine_search_result.dart';
+import '../domain/my_medicine.dart';
+import '../domain/user_allergy.dart';
 import 'medicine_repository.dart';
 
 /// Exception thrown when the PillSafe backend API returns an error or times out.
@@ -68,19 +70,31 @@ class ApiMedicineRepository implements MedicineRepository {
   }
 
   @override
-  Future<CheckResult> check(List<int> medicineIds) async {
+  Future<CheckResult> check(
+    List<int> medicineIds, {
+    List<UserAllergy> allergies = const [],
+    List<MyMedicine> medicineDetails = const [],
+  }) async {
     if (medicineIds.isEmpty) {
       throw const ApiRepositoryException('At least one medicine ID is required.');
     }
 
     final uri = Uri.parse('$_normalizedBaseUrl/api/v1/check');
+    final payload = <String, dynamic>{
+      'medicine_ids': medicineIds,
+      if (allergies.isNotEmpty)
+        'allergies': allergies.map((a) => a.toApiJson()).toList(),
+      if (medicineDetails.isNotEmpty)
+        'medicine_details':
+            medicineDetails.map((m) => m.toDetailJson()).toList(),
+    };
     final http.Response response;
     try {
       response = await _client
           .post(
             uri,
             headers: const {'Content-Type': 'application/json'},
-            body: jsonEncode({'medicine_ids': medicineIds}),
+            body: jsonEncode(payload),
           )
           .timeout(timeout);
     } catch (e) {

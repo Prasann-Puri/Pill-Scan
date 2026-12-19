@@ -366,24 +366,36 @@ Response:
 ```
 
 ### `POST /check`
-Check a list of confirmed medicines.
+Check a list of confirmed medicines (with optional patient-declared allergies and administration details).
 
 Request:
 ```json
-{ "medicine_ids": [101, 205, 310] }
+{
+  "medicine_ids": [101, 205, 310],
+  "allergies": [{"allergen": "Penicillin", "reaction": "Rash"}],
+  "medicine_details": [
+    {
+      "medicine_id": 101,
+      "prescribed_dose": "1 tablet",
+      "frequency": "Twice daily",
+      "usual_time": "08:00, 20:00",
+      "food_instruction": "after_food"
+    }
+  ]
+}
 ```
 
 Response:
 ```json
 {
-  "overall": "yellow",
-  "summary": "Two of your medicines share the same ingredient. Please ask your doctor.",
+  "overall": "green",
+  "summary": "No drug interaction was found, but duplicate active ingredients were detected. Please review the precaution below and ask your doctor.",
   "duplicates": [
     {
       "salt": "paracetamol",
       "medicine_ids": [101, 205],
-      "severity": "major",
-      "message": "Both medicines contain paracetamol."
+      "severity": "precaution",
+      "message": "More than one of your medicines contains paracetamol. Please ask your doctor."
     }
   ],
   "interactions": [
@@ -398,16 +410,23 @@ Response:
     }
   ],
   "unchecked": [{"medicine_id": 999, "reason": "Active ingredient not found"}],
+  "medicines_evaluated": [],
+  "adverse_effects": [],
+  "allergy_conflicts": [],
+  "timing_guidance": [],
+  "precautions": [],
+  "attributions": [],
   "data_version": "2026-11-01",
   "disclaimer": "This is a helping tool. Please confirm with your doctor or pharmacist."
 }
 ```
 
 `overall` values: `green` | `yellow` | `red` | `grey`
-- `red` if any **major** interaction or a dangerous duplicate exists.
-- `yellow` if any **moderate/minor** interaction or non-dangerous duplicate exists.
-- `grey` if any medicine is unchecked and nothing worse was found (never green in that case).
-- `green` only when every medicine was identified and no known problem was found.
+- `red` if any **major** interaction or **exact** allergy match exists.
+- `yellow` if any **moderate/minor** interaction or **uncertain** allergy match exists.
+- `grey` if any medicine is unchecked, any ingredient lacks verified DDI coverage (`ddi_covered_salts`), or no DDI source is available (never `green` in that case).
+- `green` only when every medicine and ingredient pair has verified DDI coverage and no interaction or allergy conflict was found.
+- Per `ADR-001`, duplicate active ingredients are always reported independently in `duplicates` (`severity: "precaution"`) without forcing `red` or `yellow` clinical DDI severity.
 
 ### `POST /explain` *(Phase 2)*
 Input: the verified `/check` result and a target language. Output: simple-language text. See [AI Layer](#16-ai-layer).
@@ -426,10 +445,10 @@ Returns service status and data version.
 2. **On-device OCR.** Run ML Kit text recognition. Collect all text blocks.
 3. **Candidate extraction.** Clean the text: lowercase, remove batch numbers, dates, prices, and "MFG/EXP" lines; keep strings that look like medicine names (letters followed by optional strength).
 4. **Matching.** Send candidate strings to `/medicines/search`. The backend uses fuzzy matching (rapidfuzz) against `medicines.normalized`, and also against salt names printed on the strip (strips often print the salt in small text).
-5. **Confidence decision.**
-   - `score >= 0.90` → show confirmation screen with the match preselected.
-   - `0.70 <= score < 0.90` → show top 3 matches and ask the user to choose.
-   - `score < 0.70` → ask to rescan or type the name. **Do not guess.**
+5. **Candidate presentation.**
+   - Single strong candidate → show `ConfirmScreen` (never auto-added).
+   - Multiple candidates → show `ScanCandidatesScreen` without any candidate preselected, and let the user choose.
+   - No match / OCR failure → ask to rescan or tap `"Type the name instead"`. **Never guess.**
 6. **User confirmation (mandatory).** Only after the user taps "Yes" is the medicine added.
 7. **Fallback (Phase 2).** If OCR repeatedly fails, offer a cloud vision attempt, still ending in user confirmation.
 

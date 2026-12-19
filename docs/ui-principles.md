@@ -94,9 +94,9 @@
 - [ ] No countdown timer, no auto-capture without user action
 
 ### Confirm Screen
-- [ ] Shows: *"Did you scan: Crocin 500 (Paracetamol)?"*
-- [ ] Three large buttons: **"Yes, add it"** / **"No, scan again"** / **"I'll type it"**
-- [ ] No auto-advance — user must tap a choice
+- [ ] Shows: *"Did you scan: Crocin 500 (Paracetamol)?"* (plus optional batch/expiry metadata when detected)
+- [ ] Two large buttons: **"Yes, add it"** / **"No, search again"** (manual search fallback also available on Scan screen)
+- [ ] No auto-advance — user must tap a choice; after confirmation, `PostConfirmScreen` offers explicit next actions (`Add Another Medicine`, `Scan Another Strip`, `Search Medicine Manually`, `Check Safety Now`)
 
 ### My Medicines Screen
 - [ ] Simple list — medicine name, salt in smaller text below

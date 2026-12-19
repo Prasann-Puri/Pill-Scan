@@ -114,6 +114,38 @@ class Strings {
   static const resultInteractionHeading = 'Interaction';
   static const resultDuplicateHeading = 'Duplicate ingredient';
   static const resultUncheckedHeading = 'Could not check';
+  static const resultMedicinesHeading = 'Medicines checked';
+  static const resultAllergiesHeading = 'Allergy check';
+  static const resultAdverseEffectsHeading = 'Possible side effects';
+  static const resultTimingHeading = 'Timing & food guidance';
+  static const resultPrecautionsHeading = 'Important precautions';
+  static const resultAttributionsHeading = 'Data sources & licenses';
+
+  // ── Allergies & administration details ───────────────────────────────
+  static const allergiesTitle = 'My allergies';
+  static const allergiesButton = 'My allergies';
+  static const allergiesAdd = 'Add an allergy';
+  static const allergiesEmpty =
+      'No allergies added yet.\nTap "Add an allergy" if you have any drug allergies.';
+  static const allergiesNote =
+      'We check your declared allergies against active ingredients. '
+      'Always tell your doctor or pharmacist about all allergies.';
+  static const myMedsEditDetails = 'Schedule & dose';
+  static const myMedsDoseLabel = 'Prescribed dose (optional)';
+  static const myMedsFrequencyLabel = 'Frequency (optional)';
+  static const myMedsTimeLabel = 'Usual time (optional)';
+  static const myMedsFoodLabel = 'Food instruction (optional)';
+  static const myMedsSaveDetails = 'Save details';
+
+  // ── Post-confirmation flow ─────────────────────────────────────────────
+  static const postConfirmTitle = 'Medicine added';
+  static const postConfirmHeading = 'Added to My Medicines';
+  static const postConfirmAddAnother = 'Add Another Medicine';
+  static const postConfirmScanAnother = 'Scan Another Strip';
+  static const postConfirmSearchManual = 'Search Medicine Manually';
+  static const postConfirmCheckSafety = 'Check Safety Now';
+  static const demoModeBanner =
+      'Demo mode only — mock data is not a real medicine safety check.';
 
   // ── Status words (colour + icon + word — always all three) ───────────
   static const statusGreen = 'No known problem found';

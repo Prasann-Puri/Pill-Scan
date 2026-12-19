@@ -14,6 +14,8 @@ import 'package:pillsafe/data/medicine_repository.dart';
 import 'package:pillsafe/data/mock_repository.dart';
 import 'package:pillsafe/domain/check_result.dart';
 import 'package:pillsafe/domain/medicine_search_result.dart';
+import 'package:pillsafe/domain/my_medicine.dart';
+import 'package:pillsafe/domain/user_allergy.dart';
 import 'package:pillsafe/features/confirm/confirm_screen.dart';
 import 'package:pillsafe/features/find_medicine/find_medicine_screen.dart';
 import 'package:pillsafe/features/my_medicines/my_medicines_screen.dart';
@@ -48,7 +50,11 @@ class _FailingRepository implements MedicineRepository {
   }
 
   @override
-  Future<CheckResult> check(List<int> medicineIds) {
+  Future<CheckResult> check(
+    List<int> medicineIds, {
+    List<UserAllergy> allergies = const [],
+    List<MyMedicine> medicineDetails = const [],
+  }) {
     throw UnimplementedError();
   }
 }

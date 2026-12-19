@@ -29,7 +29,7 @@ async def search_medicines(
     """Search medicines and return Flutter-compatible integer catalog results."""
     try:
         result = await container.search_service.search(query=q, is_ocr=is_ocr, limit=limit)
-    except UpstreamSearchError as exc:
+    except (UpstreamSearchError, ConnectionError) as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=f"Medicine search sources are currently unavailable: {exc}",
@@ -57,6 +57,8 @@ async def confirm_medicine(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     except LookupError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except ConnectionError as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
     return ConfirmedMedicineEntry(**entry)
 
 
@@ -70,6 +72,8 @@ async def get_medicine_detail(
         detail = await container.detail_service.get_detail(medicine_id)
     except LookupError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except ConnectionError as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
     except RuntimeError as exc:
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
     return MedicineDetailResponse(**detail)
@@ -108,6 +112,16 @@ async def check_interactions(
     payload: CheckRequest,
     container: ServiceContainer = Depends(get_container),
 ) -> CheckResponse:
-    """Check confirmed medicine_ids for duplicates and verified interactions."""
-    result = await container.checker_service.check(medicine_ids=payload.medicine_ids)
+    """Check confirmed medicine_ids for duplicates, interactions, allergies, adverse effects, and timing."""
+    try:
+        result = await container.checker_service.check(
+            medicine_ids=payload.medicine_ids,
+            allergies=payload.allergies,
+            medicine_details=payload.medicine_details,
+        )
+    except ConnectionError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Safety check database is currently unavailable: {exc}",
+        ) from exc
     return CheckResponse(**result)

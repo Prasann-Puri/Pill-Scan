@@ -27,6 +27,10 @@ class Settings(BaseSettings):
     cache_db_path: str = "data/cache.db"
     cache_ttl_seconds: int = 43200  # 12 hours (NLM recommends 12-24h for RxNorm)
 
+    # Optional PostgreSQL central catalog (when set, replaces SQLite CatalogRepository)
+    database_url: str = ""
+    postgres_api_role: str = "pillsafe_api_prod"
+
     # NLM RxNorm / RxNav REST API (public, no API key required)
     rxnorm_base_url: str = "https://rxnav.nlm.nih.gov/REST"
     http_timeout_seconds: float = 10.0

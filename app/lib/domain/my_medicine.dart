@@ -9,6 +9,42 @@ class MyMedicine {
   final String? batchNumber;
   final String? expiryDateText;
   final DateTime? expiryDate;
+  final String? prescribedDose;
+  final String? frequency;
+  final String? usualTime;
+  final String? foodInstruction;
+
+  MyMedicine copyWith({
+    String? prescribedDose,
+    String? frequency,
+    String? usualTime,
+    String? foodInstruction,
+    bool clearSchedule = false,
+  }) {
+    return MyMedicine(
+      medicineId: medicineId,
+      brandName: brandName,
+      salts: salts,
+      confirmedAt: confirmedAt,
+      batchNumber: batchNumber,
+      expiryDateText: expiryDateText,
+      expiryDate: expiryDate,
+      prescribedDose: clearSchedule ? prescribedDose : (prescribedDose ?? this.prescribedDose),
+      frequency: clearSchedule ? frequency : (frequency ?? this.frequency),
+      usualTime: clearSchedule ? usualTime : (usualTime ?? this.usualTime),
+      foodInstruction: clearSchedule ? foodInstruction : (foodInstruction ?? this.foodInstruction),
+    );
+  }
+
+  Map<String, dynamic> toDetailJson() => {
+        'medicine_id': medicineId,
+        if (prescribedDose != null && prescribedDose!.isNotEmpty)
+          'prescribed_dose': prescribedDose,
+        if (frequency != null && frequency!.isNotEmpty) 'frequency': frequency,
+        if (usualTime != null && usualTime!.isNotEmpty) 'usual_time': usualTime,
+        if (foodInstruction != null && foodInstruction!.isNotEmpty)
+          'food_instruction': foodInstruction,
+      };
 
   const MyMedicine({
     required this.medicineId,
@@ -18,6 +54,10 @@ class MyMedicine {
     this.batchNumber,
     this.expiryDateText,
     this.expiryDate,
+    this.prescribedDose,
+    this.frequency,
+    this.usualTime,
+    this.foodInstruction,
   });
 
   /// True when at least one active ingredient is known.

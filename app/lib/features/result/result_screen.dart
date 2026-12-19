@@ -61,6 +61,42 @@ class _ResultScreenState extends State<ResultScreen> {
                     ),
                     textAlign: TextAlign.center,
                   ),
+                  if (result.precautions.any(
+                    (p) => p.toLowerCase().contains('demonstration mode only'),
+                  )) ...[
+                    const SizedBox(height: 16),
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: AppTheme.yellowFill,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: AppTheme.yellowBorder,
+                          width: 2,
+                        ),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Icon(
+                            Icons.info_outline,
+                            color: AppTheme.yellowText,
+                            size: 24,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              Strings.demoModeBanner,
+                              style: AppTheme.bodyStyle.copyWith(
+                                color: AppTheme.yellowText,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 24),
 
                   // 3. Call button — RED results only, placed before "Tell me more"
@@ -125,11 +161,18 @@ class _ResultScreenState extends State<ResultScreen> {
 
     // Interactions
     for (final interaction in result.interactions) {
+      final sev = interaction.severity.toLowerCase();
+      final borderColor = sev == 'major'
+          ? AppTheme.redBorder
+          : sev == 'moderate'
+              ? AppTheme.yellowBorder
+              : AppTheme.greyBorder;
       children.add(_DetailCard(
         heading: Strings.resultInteractionHeading,
-        headingColor: AppTheme.redBorder,
+        headingColor: borderColor,
         lines: [
           '${interaction.saltA} + ${interaction.saltB}',
+          'Severity: ${interaction.severity.toUpperCase()}',
           interaction.description,
           '${Strings.resultSourceLabel}${interaction.source}',
           if (interaction.sourceDate != null)
@@ -155,6 +198,100 @@ class _ResultScreenState extends State<ResultScreen> {
         lines: [
           'Medicine ID ${u.medicineId}: ${u.reason}',
         ],
+      ));
+    }
+
+    // Medicines evaluated (with active ingredients & schedule details)
+    if (result.medicinesEvaluated.isNotEmpty) {
+      children.add(_DetailCard(
+        heading: Strings.resultMedicinesHeading,
+        headingColor: AppTheme.textPrimary,
+        lines: result.medicinesEvaluated.map((m) {
+          final salts = m.salts.isEmpty ? 'Unknown ingredients' : m.salts.join(' + ');
+          final schedule = [
+            if (m.prescribedDose != null && m.prescribedDose!.isNotEmpty) m.prescribedDose!,
+            if (m.frequency != null && m.frequency!.isNotEmpty) m.frequency!,
+            if (m.usualTime != null && m.usualTime!.isNotEmpty) m.usualTime!,
+            if (m.foodInstruction != null && m.foodInstruction!.isNotEmpty)
+              m.foodInstruction!.replaceAll('_', ' '),
+          ].join(' • ');
+          return schedule.isEmpty
+              ? '${m.brandName} ($salts)'
+              : '${m.brandName} ($salts) — $schedule';
+        }).toList(),
+      ));
+    }
+
+    // Allergy conflicts
+    for (final c in result.allergyConflicts) {
+      children.add(_DetailCard(
+        heading: '${Strings.resultAllergiesHeading}: ${c.allergen}',
+        headingColor:
+            c.status == 'exact_match' ? AppTheme.redBorder : AppTheme.yellowBorder,
+        lines: [
+          c.message,
+        ],
+      ));
+    }
+
+    // Documented adverse effects
+    if (result.adverseEffects.isNotEmpty) {
+      children.add(_DetailCard(
+        heading: Strings.resultAdverseEffectsHeading,
+        headingColor: AppTheme.yellowBorder,
+        lines: result.adverseEffects.map((e) {
+          final target = e.relatedSalt != null
+              ? '${e.salt} + ${e.relatedSalt}'
+              : e.salt;
+          final sourceLine = e.attributionNote != null
+              ? '${e.source} (${e.attributionNote})'
+              : e.source;
+          return '$target: ${e.reactionText} [$sourceLine]';
+        }).toList(),
+      ));
+    }
+
+    // Evidence-based timing & food guidance
+    if (result.timingGuidance.isNotEmpty) {
+      children.add(_DetailCard(
+        heading: Strings.resultTimingHeading,
+        headingColor: AppTheme.greenBorder,
+        lines: result.timingGuidance.map((t) {
+          final pair = t.saltB != null ? '${t.saltA} + ${t.saltB}' : t.saltA;
+          final sep = t.separationMinutes != null
+              ? 'Separate by ${t.separationMinutes} min. '
+              : '';
+          final food = t.foodInstruction != null
+              ? '(${t.foodInstruction!.replaceAll('_', ' ')}) '
+              : '';
+          final resolution = t.saltB != null
+              ? (t.resolvesInteraction
+                  ? ' (Spacing doses may help reduce absorption interaction.)'
+                  : ' (Spacing doses does not eliminate systemic interaction.)')
+              : '';
+          return '$pair: $sep$food${t.explanation}$resolution [${t.source}]';
+        }).toList(),
+      ));
+    }
+
+    // Precautions
+    if (result.precautions.isNotEmpty) {
+      children.add(_DetailCard(
+        heading: Strings.resultPrecautionsHeading,
+        headingColor: AppTheme.greyBorder,
+        lines: result.precautions,
+      ));
+    }
+
+    // Attributions
+    if (result.attributions.isNotEmpty) {
+      children.add(_DetailCard(
+        heading: Strings.resultAttributionsHeading,
+        headingColor: AppTheme.greyBorder,
+        lines: result.attributions.map((a) {
+          final lic = a.licenseReference != null ? ' — ${a.licenseReference}' : '';
+          return '${a.source} (v${a.version})$lic';
+        }).toList(),
       ));
     }
 

@@ -165,3 +165,54 @@ def test_dataset_version_metadata_and_existing_cache_preservation(tmp_path: Path
     cached = cache.get_cached("rxnorm:test")
     assert cached is not None
     assert cached["payload"] == {"ok": True}
+
+
+def test_salt_aliases_adverse_effects_and_timing_guidance(tmp_path: Path) -> None:
+    repo = CatalogRepository(tmp_path / "catalog.db")
+    paracetamol = repo.create_or_get_salt(
+        normalized_name="paracetamol",
+        display_name="Paracetamol",
+    )
+    ibuprofen = repo.create_or_get_salt(
+        normalized_name="ibuprofen",
+        display_name="Ibuprofen",
+    )
+
+    repo.upsert_salt_alias(
+        alias_name="Acetaminophen",
+        canonical_salt_id=paracetamol["salt_id"],
+        source="WHO INN",
+    )
+    resolved = repo.resolve_salt_by_name_or_alias("ACETAMINOPHEN")
+    assert resolved is not None
+    assert resolved["salt_id"] == paracetamol["salt_id"]
+    assert repo.resolve_salt_by_name_or_alias("acetaminophen-typo") is None
+
+    repo.upsert_adverse_effect(
+        salt_id=ibuprofen["salt_id"],
+        reaction_text="Gastrointestinal irritation",
+        source="openFDA SPL",
+        effect_scope="individual",
+        attribution_note="CC0 1.0",
+    )
+    effects = repo.get_adverse_effects_for_salt(ibuprofen["salt_id"])
+    assert len(effects) == 1
+    assert effects[0]["reaction_text"] == "Gastrointestinal irritation"
+
+    repo.upsert_timing_guidance(
+        salt_a_id=ibuprofen["salt_id"],
+        salt_b_id=paracetamol["salt_id"],
+        separation_minutes=None,
+        food_instruction="after_food",
+        explanation="Take ibuprofen after food to reduce stomach upset.",
+        resolves_interaction=False,
+        interaction_mechanism="systemic",
+        source="openFDA SPL",
+    )
+    guidance = repo.get_timing_guidance_for_salts(
+        [paracetamol["salt_id"], ibuprofen["salt_id"]]
+    )
+    assert len(guidance) == 1
+    assert guidance[0]["salt_a_id"] < guidance[0]["salt_b_id"]
+    assert guidance[0]["resolves_interaction"] == 0
+    assert guidance[0]["interaction_mechanism"] == "systemic"

@@ -7,37 +7,15 @@ Format: **ADR-NNN: Title** | Date | Decision | Reason | Alternatives considered.
 
 ## ADR-001: Duplicate severity vs. overall colour — README §13 inconsistency
 
-**Date:** 2026-11-24
-**Status:** OPEN — needs resolution from Person A and Person B
+**Date:** 2026-11-24 (Resolved: 2026-12-10)
+**Status:** DECIDED
 
-**Observation:**
-The sample `/check` response in README §13 shows:
-```json
-"overall": "yellow",
-"duplicates": [{ "severity": "major", ... }]
-```
-But the colour rules in the same section state:
-> `red` if any **major** interaction or a **dangerous duplicate** exists.
+**Decision:**
+1. Duplicate active ingredients must **always** be detected and reported in `duplicates` as an **independent precaution** (`severity: "precaution"`), separate from DDI severity (`minor` / `moderate` / `major`).
+2. Do **not** assign `Red` or `Yellow` clinical DDI severity solely because an ingredient is duplicated, and do **not** fabricate a clinical severity for duplication.
+3. The `overall` colour (`green` / `yellow` / `red` / `grey`) is determined by verified DDI findings, confirmed allergy conflicts, and dataset coverage (`grey` when coverage is incomplete or unchecked). Duplication precautions are always displayed prominently alongside the overall status.
 
-A duplicate labelled `severity: "major"` should produce `overall: "red"` by that rule,
-yet the sample shows `"yellow"`.
-
-**The ambiguity:**
-The word "dangerous" in "dangerous duplicate" is never defined.
-Possible interpretations:
-1. All duplicates are always yellow (only interactions can be red). The word "dangerous" is a placeholder that means nothing further.
-2. A duplicate with `severity: "major"` is "dangerous" and therefore red.
-3. "Dangerous" refers to a specific clinical concept (e.g. narrow-therapeutic-index drugs) that the data layer must classify separately.
-
-**Impact on the Flutter app (Phase 3):**
-The client-side safety guard in `CheckResult.fromJson` upgrades status to red only on
-**major interactions**, not on major duplicates. This matches the sample response literally.
-If Person A's backend ever returns `overall: "red"` for a duplicate, the client displays red
-(the guard never softens the declared status).
-
-**Action required:**
-Person A to clarify the intended rule and update either the sample response or the colour-rule
-prose. The JSON field names (`severity`, `overall`) must not change — only the documented rule.
+**Reason:** Preserves clinical honesty (avoids inventing clinical severity for duplicate salts) while ensuring patients and caregivers never miss duplicate-ingredient precautions.
 
 ---
 
@@ -84,12 +62,13 @@ No other brand names, salts, or interactions are present in the codebase.
 
 ## ADR-005: Confirm screen → "Yes, add it" navigation
 
-**Date:** 2026-11-24
+**Date:** 2026-11-24 (Updated: 2026-12-10)
 **Status:** DECIDED
 
-After confirming a medicine, the app pops all intermediate screens (Scan, Find)
-and navigates to My Medicines, so the user always has a consistent landing point.
-Implementation: `Navigator.popUntil(isFirst)` then `push(MyMedicinesScreen)`.
+After explicitly confirming a medicine, the app pops all intermediate screens (Scan, Candidates, Find)
+and navigates to `PostConfirmScreen`, where the user explicitly chooses the next step:
+`Add Another Medicine` (`MyMedicinesScreen`), `Scan Another Strip`, `Search Medicine Manually`,
+or `Check Safety Now`. Neither the camera nor the safety check triggers automatically.
 
 ---
 
@@ -142,3 +121,23 @@ using the `caregiver_contact` / `doctor_contact` from local settings.
 
 **Decision:** Route both `HomeScreen` ("Scan medicine") and `MyMedicinesScreen` ("Scan another") to `CameraScanScreen`, and remove the obsolete `ScanPlaceholderScreen`.
 **Reason:** Eliminates dead-end placeholder navigation while preserving manual search fallback ("Type the name instead") directly inside `CameraScanScreen`.
+
+---
+
+## ADR-011: Ingredient-level DDI coverage tracking (`ddi_covered_salts`)
+
+**Date:** 2026-12-10
+**Status:** DECIDED
+
+**Decision:** Track demonstrably covered `salt_id`s in `ddi_covered_salts`. A missing row in `interactions` may only be treated as "no recorded interaction" when both canonical salts in the pair are present in `ddi_covered_salts` (or verified by a live external provider). Otherwise, the medicines are marked `unchecked` (`grey`).
+**Reason:** A `dataset_versions` row or partial DDI import must never imply universal ingredient coverage or produce a false `green` result.
+
+---
+
+## ADR-012: Allergy conflict & unknown-allergen uncertainty handling
+
+**Date:** 2026-12-10
+**Status:** DECIDED
+
+**Decision:** Compare declared allergies only via exact normalized matching and verified `salt_aliases` (no fuzzy matching). Confirmed matches produce `exact_match` (`red`). Unknown/unmapped allergens or medicines with missing salts produce `uncertain` (`yellow`) alongside an explicit non-exclusion precaution.
+**Reason:** Unknown or unmapped allergy terms must never be silently treated as a confirmed absence of allergy.

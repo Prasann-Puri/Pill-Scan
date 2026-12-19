@@ -3,9 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/constants.dart';
 import '../../core/strings.dart';
 import '../../core/theme.dart';
+import '../../domain/my_medicine.dart';
 import '../../providers.dart';
 import '../../widgets/app_back_button.dart';
 import '../../widgets/big_button.dart';
+import '../allergies/allergies_screen.dart';
 import '../find_medicine/find_medicine_screen.dart';
 import '../scan/camera_scan_screen.dart';
 import '../result/result_screen.dart';
@@ -19,6 +21,7 @@ class MyMedicinesScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final medicines = ref.watch(medicineListProvider);
+    final allergies = ref.watch(allergyListProvider);
     final isEmpty = medicines.isEmpty;
 
     return Scaffold(
@@ -56,7 +59,26 @@ class MyMedicinesScreen extends ConsumerWidget {
                   ),
                 ),
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const AllergiesScreen(),
+                  ),
+                ),
+                icon: const Icon(Icons.health_and_safety_outlined, size: 22),
+                label: Text(
+                  allergies.isEmpty
+                      ? Strings.allergiesButton
+                      : '${Strings.allergiesButton} (${allergies.length})',
+                ),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(double.infinity, kMinTapTarget),
+                  textStyle: AppTheme.buttonStyle,
+                ),
+              ),
+              const SizedBox(height: 20),
               // Medicine list or empty state
               Expanded(
                 child: isEmpty
@@ -161,6 +183,25 @@ class MyMedicinesScreen extends ConsumerWidget {
                         ],
                       ),
                     ],
+                    if (_hasScheduleDetails(med)) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        _formatScheduleSummary(med),
+                        style: AppTheme.bodyStyle.copyWith(
+                          color: AppTheme.textSecondary,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 10),
+                    OutlinedButton.icon(
+                      onPressed: () => _editDetailsDialog(context, ref, med),
+                      icon: const Icon(Icons.schedule_outlined, size: 20),
+                      label: const Text(Strings.myMedsEditDetails),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(120, kMinTapTarget),
+                        textStyle: AppTheme.buttonStyle,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -244,7 +285,13 @@ class MyMedicinesScreen extends ConsumerWidget {
 
     try {
       final repo = ref.read(repositoryProvider);
-      final result = await repo.check(ids);
+      final allergies = ref.read(allergyListProvider);
+      final medicines = ref.read(medicineListProvider);
+      final result = await repo.check(
+        ids,
+        allergies: allergies,
+        medicineDetails: medicines,
+      );
       if (!context.mounted) return;
       Navigator.pop(context); // dismiss loading
       Navigator.push(
@@ -258,5 +305,152 @@ class MyMedicinesScreen extends ConsumerWidget {
         const SnackBar(content: Text(Strings.errorGeneric)),
       );
     }
+  }
+
+  bool _hasScheduleDetails(MyMedicine med) {
+    return (med.prescribedDose?.isNotEmpty ?? false) ||
+        (med.frequency?.isNotEmpty ?? false) ||
+        (med.usualTime?.isNotEmpty ?? false) ||
+        (med.foodInstruction?.isNotEmpty ?? false);
+  }
+
+  String _formatScheduleSummary(MyMedicine med) {
+    final parts = <String>[
+      if (med.prescribedDose != null && med.prescribedDose!.isNotEmpty)
+        med.prescribedDose!,
+      if (med.frequency != null && med.frequency!.isNotEmpty) med.frequency!,
+      if (med.usualTime != null && med.usualTime!.isNotEmpty) med.usualTime!,
+      if (med.foodInstruction != null && med.foodInstruction!.isNotEmpty)
+        med.foodInstruction!.replaceAll('_', ' '),
+    ];
+    return parts.join(' • ');
+  }
+
+  Future<void> _editDetailsDialog(
+    BuildContext context,
+    WidgetRef ref,
+    MyMedicine med,
+  ) async {
+    final updated = await showDialog<Map<String, String?>>(
+      context: context,
+      builder: (_) => _ScheduleDetailsDialog(med: med),
+    );
+    if (updated != null) {
+      ref.read(medicineListProvider.notifier).updateDetails(
+            med.medicineId,
+            prescribedDose: updated['dose'],
+            frequency: updated['frequency'],
+            usualTime: updated['time'],
+            foodInstruction: updated['food'],
+          );
+    }
+  }
+}
+
+class _ScheduleDetailsDialog extends StatefulWidget {
+  const _ScheduleDetailsDialog({required this.med});
+  final MyMedicine med;
+
+  @override
+  State<_ScheduleDetailsDialog> createState() => _ScheduleDetailsDialogState();
+}
+
+class _ScheduleDetailsDialogState extends State<_ScheduleDetailsDialog> {
+  late final TextEditingController _doseCtrl;
+  late final TextEditingController _freqCtrl;
+  late final TextEditingController _timeCtrl;
+  String? _food;
+
+  @override
+  void initState() {
+    super.initState();
+    _doseCtrl = TextEditingController(text: widget.med.prescribedDose ?? '');
+    _freqCtrl = TextEditingController(text: widget.med.frequency ?? '');
+    _timeCtrl = TextEditingController(text: widget.med.usualTime ?? '');
+    _food = widget.med.foodInstruction;
+  }
+
+  @override
+  void dispose() {
+    _doseCtrl.dispose();
+    _freqCtrl.dispose();
+    _timeCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.med.brandName, style: AppTheme.headingStyle),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: _doseCtrl,
+              decoration: const InputDecoration(
+                labelText: Strings.myMedsDoseLabel,
+                hintText: 'e.g. 1 tablet',
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _freqCtrl,
+              decoration: const InputDecoration(
+                labelText: Strings.myMedsFrequencyLabel,
+                hintText: 'e.g. Twice daily',
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _timeCtrl,
+              decoration: const InputDecoration(
+                labelText: Strings.myMedsTimeLabel,
+                hintText: 'e.g. 08:00, 20:00',
+              ),
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String?>(
+              initialValue: _food,
+              decoration: const InputDecoration(
+                labelText: Strings.myMedsFoodLabel,
+              ),
+              items: const [
+                DropdownMenuItem(value: null, child: Text('Not specified')),
+                DropdownMenuItem(
+                  value: 'before_food',
+                  child: Text('Before food'),
+                ),
+                DropdownMenuItem(
+                  value: 'after_food',
+                  child: Text('After food'),
+                ),
+                DropdownMenuItem(
+                  value: 'with_food',
+                  child: Text('With food'),
+                ),
+              ],
+              onChanged: (val) => setState(() => _food = val),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text(Strings.cancel),
+        ),
+        ElevatedButton(
+          onPressed: () => Navigator.pop(context, {
+            'dose': _doseCtrl.text.trim().isEmpty ? null : _doseCtrl.text.trim(),
+            'frequency':
+                _freqCtrl.text.trim().isEmpty ? null : _freqCtrl.text.trim(),
+            'time': _timeCtrl.text.trim().isEmpty ? null : _timeCtrl.text.trim(),
+            'food': _food,
+          }),
+          child: const Text(Strings.myMedsSaveDetails),
+        ),
+      ],
+    );
   }
 }

@@ -62,19 +62,20 @@ void main() {
       expect(result.overall, OverallStatus.yellow);
     });
 
-    test('Guard 3: green with a duplicate finding becomes yellow', () {
+    test('Guard 3 (ADR-001): green with a duplicate precaution stays green without faking DDI severity', () {
       final result = CheckResult.fromJson(baseJson(
         overall: 'green',
         duplicates: [
           {
             'salt': 'paracetamol',
             'medicine_ids': [101, 102],
-            'severity': 'moderate',
+            'severity': 'precaution',
             'message': 'Duplicate',
           }
         ],
       ));
-      expect(result.overall, OverallStatus.yellow);
+      expect(result.overall, OverallStatus.green);
+      expect(result.duplicates.single.severity, 'precaution');
     });
 
     test('Guard 3: green with an interaction becomes at least yellow', () {

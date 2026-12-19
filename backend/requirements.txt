@@ -6,3 +6,4 @@ pydantic-settings>=2.3.0
 rapidfuzz>=3.9.0
 pytest>=8.2.0
 respx>=0.21.1
+psycopg2-binary>=2.9.9

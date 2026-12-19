@@ -77,11 +77,19 @@ class MedicineSearchService:
                     "match_score": scaled_score,
                 }
 
-        # 0. Local SQLite catalog lookup (already-seeded medicines)
+        # 0. Local catalog lookup (verified PostgreSQL views or seeded SQLite)
         for term in search_terms[:4]:
             for med, score in self.catalog.search_medicines_by_name(term, limit=limit):
                 local_source_available = True
                 _record_candidate(med, score)
+
+        # Read-only production PostgreSQL mode never auto-writes unreviewed upstream candidates.
+        if getattr(self.catalog, "is_read_only", False):
+            results = sorted(
+                by_medicine_id.values(),
+                key=lambda c: (-c["match_score"], c["brand_name"].lower()),
+            )[:limit]
+            return {"query": query, "results": results}
 
         # 1. Local NRCeS CDCI Indian medicine lookup
         if self.cdci.is_available:
@@ -270,6 +278,45 @@ class MedicineSearchService:
                 "user_dosage_note": user_dosage_note,
             }
             return self.cache.add_confirmed_medicine(payload)
+
+        if medicine_id.isdigit():
+            try:
+                med = self.catalog.get_medicine_by_id(int(medicine_id))
+            except Exception as exc:
+                raise ConnectionError(f"Catalog database unavailable: {exc}") from exc
+            if med is not None:
+                salts = med.get("salts") or []
+                src_name = str(med.get("source") or "PillSafe Catalog")
+                payload = {
+                    "id": str(med["medicine_id"]),
+                    "source": src_name,
+                    "source_id": str(med.get("cdci_brand_id") or med["medicine_id"]),
+                    "display_name": str(med["brand_name"]),
+                    "generic_name": med.get("generic_name"),
+                    "brand_name": str(med["brand_name"]),
+                    "dosage_form": med.get("dosage_form"),
+                    "strength": salts[0].get("strength_text") if len(salts) == 1 else None,
+                    "active_ingredients": [
+                        {
+                            "name": str(s.get("display_name") or s["normalized_name"]),
+                            "rxcui": None,
+                            "strength": s.get("strength_text"),
+                            "source": src_name,
+                        }
+                        for s in salts
+                    ],
+                    "rxcui": None,
+                    "cdci_code": med.get("cdci_brand_id"),
+                    "source_attribution": {
+                        "source_name": src_name,
+                        "notes": "Verified production catalog",
+                    },
+                    "confirmed_at": datetime.now(timezone.utc).isoformat(),
+                    "user_dosage_note": user_dosage_note,
+                }
+                return self.cache.add_confirmed_medicine(payload)
+            if getattr(self.catalog, "is_read_only", False):
+                raise LookupError(f"Medicine '{medicine_id}' was not found.")
 
         rxcui = medicine_id.split(":", 1)[1] if medicine_id.startswith("rxcui:") else medicine_id
         if not rxcui.isdigit():

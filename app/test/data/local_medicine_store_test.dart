@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 import 'package:pillsafe/data/local_medicine_store.dart';
 import 'package:pillsafe/domain/my_medicine.dart';
 import 'package:pillsafe/domain/salt.dart';
+import 'package:pillsafe/domain/user_allergy.dart';
 import 'package:pillsafe/providers.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -119,6 +120,79 @@ void main() {
       expect(remaining.length, 1);
       expect(remaining.single.medicineId, 205);
 
+      await store.close();
+    } finally {
+      if (await tempDir.exists()) {
+        await tempDir.delete(recursive: true);
+      }
+    }
+  });
+
+  test('SqliteMedicineStore upgrades v2 database to v3 and persists allergies and schedule details', () async {
+    final tempDir = await Directory.systemTemp.createTemp('pillsafe_v2_upgrade_');
+    final dbPath = p.join(tempDir.path, 'legacy_v2.db');
+
+    try {
+      // Create a v2 schema database manually.
+      final legacyDb = await databaseFactoryFfi.openDatabase(
+        dbPath,
+        options: OpenDatabaseOptions(
+          version: 2,
+          onCreate: (db, version) async {
+            await db.execute('''
+              CREATE TABLE my_medicines (
+                medicine_id INTEGER PRIMARY KEY,
+                brand_name TEXT NOT NULL,
+                salts_json TEXT NOT NULL,
+                confirmed_at TEXT NOT NULL,
+                batch_number TEXT,
+                expiry_date_text TEXT,
+                expiry_date_iso TEXT
+              )
+            ''');
+            await db.insert('my_medicines', {
+              'medicine_id': 101,
+              'brand_name': 'Crocin 500',
+              'salts_json': '[{"id":7,"name":"paracetamol","strength_text":"500 mg"}]',
+              'confirmed_at': '2026-12-06T09:00:00.000Z',
+            });
+          },
+        ),
+      );
+      await legacyDb.close();
+
+      // Reopen via SqliteMedicineStore (upgrades to v3).
+      final store = await SqliteMedicineStore.open(
+        factory: databaseFactoryFfi,
+        dbPath: dbPath,
+      );
+      final meds = await store.loadAll();
+      expect(meds.single.medicineId, 101);
+      expect(meds.single.prescribedDose, isNull);
+
+      await store.save(meds.single.copyWith(
+        prescribedDose: '1 tablet',
+        frequency: 'Twice daily',
+        usualTime: '08:00, 20:00',
+        foodInstruction: 'after_food',
+      ));
+      final updatedMeds = await store.loadAll();
+      expect(updatedMeds.single.prescribedDose, '1 tablet');
+      expect(updatedMeds.single.foodInstruction, 'after_food');
+
+      final savedAllergy = await store.saveAllergy(
+        UserAllergy(
+          allergen: 'Penicillin',
+          reaction: 'Rash',
+          createdAt: DateTime.utc(2026, 12, 10),
+        ),
+      );
+      expect(savedAllergy.id, isNotNull);
+      final allergies = await store.loadAllergies();
+      expect(allergies.single.allergen, 'Penicillin');
+
+      await store.deleteAllergy(savedAllergy.id!);
+      expect(await store.loadAllergies(), isEmpty);
       await store.close();
     } finally {
       if (await tempDir.exists()) {

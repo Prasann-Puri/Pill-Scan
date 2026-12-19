@@ -8,7 +8,7 @@ import '../../domain/strip_metadata.dart';
 import '../../providers.dart';
 import '../../widgets/app_back_button.dart';
 import '../../widgets/big_button.dart';
-import '../my_medicines/my_medicines_screen.dart';
+import 'post_confirm_screen.dart';
 
 /// Screen 4 — Confirm.
 /// Shows the scanned/found medicine for the user to verify.
@@ -46,7 +46,12 @@ class ConfirmScreen extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Question label
+              Expanded(
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // Question label
               Text(
                 Strings.confirmQuestion,
                 style: AppTheme.bodyStyle.copyWith(color: AppTheme.textSecondary),
@@ -138,7 +143,11 @@ class ConfirmScreen extends ConsumerWidget {
                   ),
                 ),
               ],
-              const Spacer(),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
               // YES button — adds medicine
               BigButton(
                 label: Strings.confirmYes,
@@ -172,10 +181,12 @@ class ConfirmScreen extends ConsumerWidget {
     );
     ref.read(medicineListProvider.notifier).add(myMedicine);
 
-    // Pop back to Home, then push My Medicines so the stack is clean (ADR-005).
+    // Pop back to Home, then push PostConfirmScreen so the user chooses the next step.
     Navigator.of(context).popUntil((route) => route.isFirst);
     Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const MyMedicinesScreen()),
+      MaterialPageRoute(
+        builder: (_) => PostConfirmScreen(addedMedicine: myMedicine),
+      ),
     );
   }
 }

@@ -29,12 +29,15 @@ class SourceStatus(BaseModel):
 
 
 class HealthResponse(BaseModel):
-    """Service health, SQLite cache stats, and data-source availability."""
+    """Service health, SQLite cache stats, database backend status, and data-source availability."""
 
     status: str
     app_name: str
     version: str
     environment: str
+    repository_backend: str = "sqlite"
+    database_available: bool = True
+    database: dict[str, Any] = Field(default_factory=dict)
     cache: dict[str, Any]
     sources: list[SourceStatus] = Field(default_factory=list)
     disclaimer: str
@@ -133,10 +136,30 @@ class ConfirmedMedicineEntry(BaseModel):
     user_dosage_note: str | None = None
 
 
+class MedicineDetailInput(BaseModel):
+    """Optional patient-provided administration details for a confirmed medicine."""
+
+    medicine_id: int
+    prescribed_dose: str | None = None
+    frequency: str | None = None
+    usual_time: str | None = None
+    food_instruction: str | None = None
+
+
+class AllergyInput(BaseModel):
+    """Patient-declared allergy entry."""
+
+    allergen: str
+    reaction: str | None = None
+    severity: str | None = None
+
+
 class CheckRequest(BaseModel):
     """Request body for POST /api/v1/check matching Flutter MedicineRepository.check."""
 
     medicine_ids: list[int] = Field(..., min_length=1)
+    allergies: list[AllergyInput | str] = Field(default_factory=list)
+    medicine_details: list[MedicineDetailInput] = Field(default_factory=list)
 
 
 class DuplicateFindingResponse(BaseModel):
@@ -167,6 +190,66 @@ class UncheckedMedicineResponse(BaseModel):
     reason: str
 
 
+class EvaluatedMedicineResponse(BaseModel):
+    """Medicine evaluated during the safety check, including optional patient schedule."""
+
+    medicine_id: int
+    brand_name: str
+    salts: list[str] = Field(default_factory=list)
+    prescribed_dose: str | None = None
+    frequency: str | None = None
+    usual_time: str | None = None
+    food_instruction: str | None = None
+
+
+class AdverseEffectFindingResponse(BaseModel):
+    """Documented adverse effect from verified medical labels/datasets."""
+
+    salt: str
+    medicine_ids: list[int]
+    effect_scope: Literal["individual", "interaction"] = "individual"
+    related_salt: str | None = None
+    reaction_text: str
+    source: str
+    source_date: str | None = None
+    attribution_note: str | None = None
+
+
+class AllergyConflictResponse(BaseModel):
+    """Allergy conflict or uncertain ingredient-mapping flag."""
+
+    allergen: str
+    matched_salt: str | None = None
+    medicine_id: int
+    brand_name: str
+    status: Literal["exact_match", "uncertain"]
+    message: str
+
+
+class TimingGuidanceResponse(BaseModel):
+    """Evidence-based administration and separation guidance."""
+
+    salt_a: str
+    salt_b: str | None = None
+    medicine_ids: list[int] = Field(default_factory=list)
+    separation_minutes: int | None = None
+    food_instruction: str | None = None
+    explanation: str
+    resolves_interaction: bool = False
+    interaction_mechanism: Literal["absorption", "systemic", "unknown"] = "unknown"
+    source: str
+
+
+class AttributionResponse(BaseModel):
+    """Dataset source and license attribution entry."""
+
+    dataset_id: str
+    source: str
+    version: str
+    license_reference: str | None = None
+    retrieval_date: str | None = None
+
+
 class CheckResponse(BaseModel):
     """Response for POST /api/v1/check matching Flutter CheckResult.fromJson."""
 
@@ -175,5 +258,11 @@ class CheckResponse(BaseModel):
     duplicates: list[DuplicateFindingResponse] = Field(default_factory=list)
     interactions: list[InteractionFindingResponse] = Field(default_factory=list)
     unchecked: list[UncheckedMedicineResponse] = Field(default_factory=list)
+    medicines_evaluated: list[EvaluatedMedicineResponse] = Field(default_factory=list)
+    adverse_effects: list[AdverseEffectFindingResponse] = Field(default_factory=list)
+    allergy_conflicts: list[AllergyConflictResponse] = Field(default_factory=list)
+    timing_guidance: list[TimingGuidanceResponse] = Field(default_factory=list)
+    precautions: list[str] = Field(default_factory=list)
+    attributions: list[AttributionResponse] = Field(default_factory=list)
     data_version: str
     disclaimer: str

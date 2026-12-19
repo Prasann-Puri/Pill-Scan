@@ -19,10 +19,12 @@ class MedicineDetailService:
         rxnorm: RxNormClient,
         openfda: OpenFDAClient,
         cdci: NRCeSCDCIClient,
+        catalog: Any = None,
     ) -> None:
         self.rxnorm = rxnorm
         self.openfda = openfda
         self.cdci = cdci
+        self.catalog = catalog
 
     async def get_detail(self, medicine_id: str) -> dict[str, Any]:
         """Resolve a medicine by canonical ID (rxcui:<id> or cdci:<code>) from real sources."""
@@ -85,6 +87,49 @@ class MedicineDetailService:
                 "requires_confirmation": True,
                 "disclaimer": MEDICAL_DISCLAIMER,
             }
+
+        if raw_id.isdigit() and self.catalog is not None:
+            try:
+                med = self.catalog.get_medicine_by_id(int(raw_id))
+            except Exception as exc:
+                raise ConnectionError(f"Catalog database unavailable: {exc}") from exc
+            if med is not None:
+                salts = med.get("salts") or []
+                src_name = str(med.get("source") or "PillSafe Catalog")
+                return {
+                    "id": str(med["medicine_id"]),
+                    "source": src_name,
+                    "source_id": str(med.get("cdci_brand_id") or med["medicine_id"]),
+                    "display_name": str(med["brand_name"]),
+                    "generic_name": med.get("generic_name"),
+                    "brand_name": str(med["brand_name"]),
+                    "dosage_form": med.get("dosage_form"),
+                    "strength": salts[0].get("strength_text") if len(salts) == 1 else None,
+                    "manufacturer": med.get("supplier_name"),
+                    "active_ingredients": [
+                        {
+                            "name": str(s.get("display_name") or s["normalized_name"]),
+                            "rxcui": None,
+                            "strength": s.get("strength_text"),
+                            "source": src_name,
+                        }
+                        for s in salts
+                    ],
+                    "rxcui": None,
+                    "cdci_code": med.get("cdci_brand_id"),
+                    "rxnorm_properties": {},
+                    "fda_label": None,
+                    "attributions": [
+                        {
+                            "source_name": src_name,
+                            "notes": "Verified production catalog",
+                        }
+                    ],
+                    "requires_confirmation": True,
+                    "disclaimer": MEDICAL_DISCLAIMER,
+                }
+            if getattr(self.catalog, "is_read_only", False):
+                raise LookupError(f"Medicine '{medicine_id}' was not found.")
 
         # RxNorm path: supports "rxcui:12345" or "12345"
         rxcui = raw_id.split(":", 1)[1] if raw_id.startswith("rxcui:") else raw_id
