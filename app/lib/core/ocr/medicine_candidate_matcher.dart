@@ -39,7 +39,9 @@ class MedicineCandidateMatcher {
       return CandidateMatchResult.noMatch(normalizedText: normalized);
     }
 
-    final queries = normalized.candidateQueries.take(maxQueries);
+    final queries = normalized.candidateQueries
+        .where((q) => q.trim().length >= 3)
+        .take(maxQueries);
     final byId = <int, MedicineSearchResult>{};
 
     try {

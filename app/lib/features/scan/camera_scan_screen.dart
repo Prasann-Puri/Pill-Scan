@@ -55,6 +55,7 @@ class _CameraScanScreenState extends ConsumerState<CameraScanScreen>
   bool _isInitializing = false;
   bool _isTorchOn = false;
   bool _isCapturing = false;
+  String? _capturedImagePath;
   String? _errorMessage;
   String? _scanFeedbackMessage;
 
@@ -235,6 +236,11 @@ class _CameraScanScreenState extends ConsumerState<CameraScanScreen>
       } else {
         final xFile = await controller!.takePicture();
         imagePath = xFile.path;
+        if (mounted) {
+          setState(() {
+            _capturedImagePath = imagePath;
+          });
+        }
       }
 
       if (!mounted) {
@@ -297,6 +303,7 @@ class _CameraScanScreenState extends ConsumerState<CameraScanScreen>
       if (mounted) {
         setState(() {
           _isCapturing = false;
+          _capturedImagePath = null;
         });
       }
     }
@@ -390,8 +397,15 @@ class _CameraScanScreenState extends ConsumerState<CameraScanScreen>
     return Stack(
       fit: StackFit.expand,
       children: [
-        // Camera Preview (or solid dark surface when running in unit tests)
-        if (_controller != null)
+        // Frozen captured photo while OCR runs, live CameraPreview otherwise
+        if (_capturedImagePath != null)
+          Center(
+            child: Image.file(
+              File(_capturedImagePath!),
+              fit: BoxFit.contain,
+            ),
+          )
+        else if (_controller != null)
           Center(
             child: CameraPreview(_controller!),
           )

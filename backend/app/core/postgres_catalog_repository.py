@@ -94,7 +94,16 @@ class PostgresCatalogRepository:
         limit: int = 5,
     ) -> list[tuple[dict[str, Any], float]]:
         """Search verified medicine products by brand or active ingredient name."""
-        norm_q = _normalize_text(query)
+        norm_q = re.sub(r"\s+", " ", re.sub(r"[-_/]+", " ", _normalize_text(query))).strip()
+        # Fix common OCR digit lookalikes inside numeric strength tokens (e.g. 6S0 -> 650, 65O -> 650)
+        fixed_tokens = []
+        for tok in norm_q.split(" "):
+            if any(ch.isdigit() for ch in tok):
+                tok = re.sub(r"[oO]", "0", tok)
+                tok = re.sub(r"[sS]", "5", tok)
+                tok = re.sub(r"[lI]", "1", tok)
+            fixed_tokens.append(tok)
+        norm_q = " ".join(fixed_tokens)
         if not norm_q:
             return []
 
