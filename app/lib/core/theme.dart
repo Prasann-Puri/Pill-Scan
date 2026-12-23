@@ -27,11 +27,13 @@ class AppTheme {
 
   // ── UI colours ────────────────────────────────────────────────────────
   static const Color primaryBlue = Color(0xFF1565C0);
+  static const Color primaryBlueDark = Color(0xFF0D47A1);
+  static const Color softBlueTint = Color(0xFFEAF2FC);
   static const Color surfaceWhite = Color(0xFFFFFFFF);
-  static const Color backgroundGrey = Color(0xFFF4F6F8);
+  static const Color backgroundGrey = Color(0xFFF5F7FA);
   static const Color textPrimary = Color(0xFF1A1A1A);
-  static const Color textSecondary = Color(0xFF555555);
-  static const Color cardBorder = Color(0xFFDDDDDD);
+  static const Color textSecondary = Color(0xFF4A5568);
+  static const Color cardBorder = Color(0xFFDCE3EC);
 
   // ── Typography ────────────────────────────────────────────────────────
   static const TextStyle headingStyle = TextStyle(
@@ -49,7 +51,7 @@ class AppTheme {
 
   static const TextStyle buttonStyle = TextStyle(
     fontSize: kButtonTextSp,
-    fontWeight: FontWeight.w600,
+    fontWeight: FontWeight.bold,
   );
 
   static const TextStyle smallStyle = TextStyle(
@@ -85,20 +87,26 @@ class AppTheme {
         ),
         elevatedButtonTheme: ElevatedButtonThemeData(
           style: ElevatedButton.styleFrom(
+            backgroundColor: primaryBlue,
+            foregroundColor: surfaceWhite,
+            elevation: 2,
             minimumSize: const Size(double.infinity, kMinTapTarget),
             textStyle: buttonStyle,
             shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12)),
+                borderRadius: BorderRadius.circular(16)),
             padding:
                 const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
           ),
         ),
         outlinedButtonTheme: OutlinedButtonThemeData(
           style: OutlinedButton.styleFrom(
+            backgroundColor: surfaceWhite,
+            foregroundColor: primaryBlue,
+            side: const BorderSide(color: primaryBlue, width: 1.8),
             minimumSize: const Size(double.infinity, kMinTapTarget),
             textStyle: buttonStyle,
             shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12)),
+                borderRadius: BorderRadius.circular(16)),
             padding:
                 const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
           ),

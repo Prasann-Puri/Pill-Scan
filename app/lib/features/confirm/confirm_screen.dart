@@ -51,37 +51,91 @@ class ConfirmScreen extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      // Question label
-              Text(
-                Strings.confirmQuestion,
-                style: AppTheme.bodyStyle.copyWith(color: AppTheme.textSecondary),
-              ),
-              const SizedBox(height: 8),
-              // Medicine name — large
-              Text(medicine.brandName, style: AppTheme.headingStyle),
-              const SizedBox(height: 20),
-              // Ingredient section
-              Text(
-                Strings.confirmIngredientLabel,
-                style: AppTheme.bodyStyle.copyWith(color: AppTheme.textSecondary),
-              ),
-              const SizedBox(height: 6),
-              if (hasIngredient) ...[
-                Text(ingredientText!, style: AppTheme.bodyStyle.copyWith(fontWeight: FontWeight.bold)),
-              ] else ...[
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: AppTheme.greyFill,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: AppTheme.greyBorder),
-                  ),
-                  child: const Text(
-                    Strings.confirmNoIngredient,
-                    style: AppTheme.bodyStyle,
-                  ),
-                ),
-              ],
+                      // Medicine identity card
+                      Container(
+                        padding: const EdgeInsets.all(20),
+                        decoration: BoxDecoration(
+                          color: AppTheme.surfaceWhite,
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: AppTheme.cardBorder),
+                          boxShadow: const [
+                            BoxShadow(
+                              color: Color(0x0D000000),
+                              blurRadius: 12,
+                              offset: Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              children: [
+                                Container(
+                                  width: 44,
+                                  height: 44,
+                                  decoration: BoxDecoration(
+                                    color: AppTheme.softBlueTint,
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: const Icon(
+                                    Icons.medication_rounded,
+                                    color: AppTheme.primaryBlue,
+                                    size: 26,
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Text(
+                                    Strings.confirmQuestion,
+                                    style: AppTheme.bodyStyle.copyWith(
+                                      color: AppTheme.textSecondary,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 14),
+                            Text(
+                              medicine.brandName,
+                              style: AppTheme.headingStyle,
+                            ),
+                            const SizedBox(height: 18),
+                            const Divider(height: 1, color: AppTheme.cardBorder),
+                            const SizedBox(height: 16),
+                            Text(
+                              Strings.confirmIngredientLabel,
+                              style: AppTheme.smallStyle.copyWith(
+                                color: AppTheme.textSecondary,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            if (hasIngredient) ...[
+                              Text(
+                                ingredientText!,
+                                style: AppTheme.bodyStyle.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                  color: AppTheme.primaryBlueDark,
+                                ),
+                              ),
+                            ] else ...[
+                              Container(
+                                padding: const EdgeInsets.all(14),
+                                decoration: BoxDecoration(
+                                  color: AppTheme.greyFill,
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(color: AppTheme.greyBorder),
+                                ),
+                                child: const Text(
+                                  Strings.confirmNoIngredient,
+                                  style: AppTheme.bodyStyle,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
               if (stripMetadata.hasAny) ...[
                 const SizedBox(height: 16),
                 Container(

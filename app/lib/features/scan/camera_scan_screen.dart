@@ -343,6 +343,11 @@ class _CameraScanScreenState extends ConsumerState<CameraScanScreen>
         ),
         backgroundColor: Colors.black,
         foregroundColor: Colors.white,
+        titleTextStyle: const TextStyle(
+          fontSize: kHeadingTextSp,
+          fontWeight: FontWeight.bold,
+          color: Colors.white,
+        ),
         leadingWidth: 116,
         leading: const AppBackButton(color: Colors.white),
         actions: [

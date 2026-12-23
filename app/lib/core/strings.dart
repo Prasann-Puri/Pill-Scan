@@ -15,8 +15,12 @@ class Strings {
 
   // ── Home ─────────────────────────────────────────────────────────────
   static const homeTitle = 'PillSafe';
+  static const homeTagline = 'Medicine Safety Assistant';
   static const homeSubtitle =
       'Scan your medicine strips to check for problems.';
+  static const homeStepScan = 'Scan strip';
+  static const homeStepConfirm = 'Confirm';
+  static const homeStepCheck = 'Safety check';
   static const homeScan = 'Scan medicine';
   static const homeMyMeds = 'My medicines';
 
